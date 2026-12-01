@@ -229,7 +229,7 @@
         },
         "config move": {
           "type": "object",
-          "description": "Move the legacy config file to .openlanes/config.yml, with git mv so its history follows",
+          "description": "Move the legacy config file to .openlanes/config.yml, with git mv so its history follows, and rewrite the keys an older openlanes wrote",
           "default": {},
           "additionalProperties": false,
           "properties": {
