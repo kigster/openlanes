@@ -50,15 +50,33 @@ RSpec.describe OpenLanes::Arbitration::Effects, :fake_gh, :tree do
       end
     end
 
-    it "leaves label and plan alone while CI is red, and says so on the PR" do
-      edit_gh { it["prs"]["7"]["checks"] = [{ "name" => "rspec", "state" => "FAILURE", "bucket" => "fail" }] }
-      result = apply("cap", "go")
+    # Left at 🔴, the plan had its count restarted by a `go` that changed
+    # nothing, and went round again: builders, reviewers, the arbitrator.
+    context "when CI is red, so ready-to-merge is refused" do
+      let(:grounds) { "What sent the plan back:\n\n- openlanes: sent back: #7 CI is red; signed by harness" }
+      let(:blocked) { File.read(File.join(plan.feature.path, "blocked.md")) }
+      let!(:result) do
+        edit_gh { it["prs"]["7"]["checks"] = [{ "name" => "rspec", "state" => "FAILURE", "bucket" => "fail" }] }
+        effects.apply(plan:, ruling: ruling("cap", "go"), trigger: "cap", round: 2, grounds:)
+      end
 
-      aggregate_failures do
-        expect([result.to, result.label, result.refused]).to eq([nil, nil, "CI is red"])
-        expect(plan.status.key).to eq(:rejected)
-        expect(labels).to eq(%w[review-rejected])
-        expect(comments.last).to include("Label not set: CI is red")
+      it "leaves the label alone, blocks the plan for a person, and says so on the PR" do
+        aggregate_failures do
+          expect([result.to, result.label, result.refused]).to eq([:blocked, nil, "CI is red"])
+          expect(plan.status.key).to eq(:blocked)
+          expect(labels).to eq(%w[review-rejected])
+          expect(comments.last).to include("Label not set: CI is red. The plan is blocked for a person.")
+        end
+      end
+
+      it "asks one question: what was ruled, what refused it, what was counted and what to do" do
+        aggregate_failures do
+          expect(blocked.scan(/^## B\d/)).to eq(["## B1"])
+          expect(blocked).to include("## B1 The arbitrator ruled go at the rejection cap, and it could not be carried out",
+            "The `go` was refused: CI is red.",
+            grounds,
+            "a) Send it back to the builders for one more round. (Recommended)")
+        end
       end
     end
   end
@@ -151,15 +169,15 @@ RSpec.describe OpenLanes::Arbitration::Effects, :fake_gh, :tree do
   describe "a ruling that names another pull request" do
     before { edit_gh { it["prs"]["8"] = gh_pr(title: "Other", url: "https://github.com/example/repo/pull/8", labels: %w[review-rejected]) } }
 
-    it "labels and comments on neither, and says so on the plan's own" do
+    it "labels and comments on neither, says so on the plan's own, and blocks the go it cannot carry out" do
       result = effects.apply(plan:, ruling: ruling("cap", "go", pr: 8), trigger: "cap", round: 1)
 
       aggregate_failures do
-        expect([result.to, result.label, result.refused]).to eq([nil, nil, "the ruling names PR #8, not this plan's #7"])
+        expect([result.to, result.label, result.refused]).to eq([:blocked, nil, "the ruling names PR #8, not this plan's #7"])
         expect([labels, gh.dig("prs", "8", "labels"), gh.dig("prs", "8", "comments")]).to eq([%w[review-rejected], %w[review-rejected], []])
         expect(comments.last).to include("Label not set: the ruling names PR #8")
         expect(rulings.last["pr"]).to eq(7)
-        expect(plan.status.key).to eq(:rejected)
+        expect(plan.status.key).to eq(:blocked)
       end
     end
 
