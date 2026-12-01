@@ -450,13 +450,16 @@ module OpenLanes
       #
       # @param refresh [Boolean] false when another agent is already working
       #   in the plan's checkout, which must not move under it
+      # @param follow [Boolean] bring the checkout to its branch as the
+      #   remote has it, pushing nothing; for a reviewer joining an open round
       # @param hold [String, nil] see {Vcs::Refresh#call}
       # @return [OpenLanes::Engine::Runner::Task]
-      def prepare(agent, subject, round, refresh: true, hold: nil)
+      def prepare(agent, subject, round, refresh: true, follow: false, hold: nil)
         return Task.new(agent:, subject:, root: shared_root, checkout: nil, round:) if !isolated? || dry_run?
 
         checkout = worktree.checkout_for(subject.feature)
         outcome = worktree.refresh(checkout, hold:) if refresh
+        worktree.follow(checkout) if follow && !refresh
         catch_up(checkout, subject) if outcome&.done?
         Task.new(agent:, subject:, root: checkout.path, checkout:, round:, refresh: outcome)
       end

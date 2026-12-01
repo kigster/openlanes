@@ -226,6 +226,28 @@ RSpec.describe OpenLanes::Engine::Runner, :tree do
         expect(OpenLanes::UI).to have_received(:log).with(a_string_including("the push failed: rejected"), level: :warn, plan: "000.00")
       end
 
+      # A reviewer joining an open round reads the head the pull request
+      # has; nothing is rebased under the verdicts given, and nothing pushed.
+      context "when the checkout only follows its pull request" do
+        before { allow(worktree).to receive(:follow).and_return(:followed) }
+
+        it "fetches and fast-forwards, and neither rebases nor pushes" do
+          task = runner.prepare(agent, plan, 1, refresh: false, follow: true)
+
+          aggregate_failures do
+            expect(worktree).to have_received(:follow).with(checkout)
+            expect(worktree).not_to have_received(:refresh)
+            expect(publisher).not_to have_received(:catch_up)
+            expect(task.refresh).to be_nil
+          end
+        end
+
+        it "does not follow a checkout it has just rebased" do
+          runner.prepare(agent, plan, 1, refresh: true, follow: true)
+          expect(worktree).not_to have_received(:follow)
+        end
+      end
+
       context "when the rebase stopped on a conflict" do
         let(:outcome) { OpenLanes::Vcs::Refresh::Outcome.new(kind: :conflicted, base: "origin/main", files: ["a.rb"]) }
 
