@@ -59,7 +59,7 @@ module OpenLanes
         # @param interview [OpenLanes::Live::Interview]
         # @return [Array<OpenLanes::Live::Interview::Turn>] the unblocker's next turns
         def call(interview)
-          path = Plans.tree(@plans_dir).find(Plans::Ordinal.parse(interview.plan))&.feature&.path or
+          path = Plans.tree(@plans_dir).locate(Plans::Ordinal.parse(interview.plan))&.feature&.path or
             raise OpenLanes::Error, "there is no plan #{interview.plan}"
           brief = { question: question(path, interview.number), history: interview.history, documents: documents(path) }
           turns(interview, Brief.new(**brief).to_s)

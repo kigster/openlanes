@@ -119,6 +119,14 @@ RSpec.describe OpenLanes::Web::App, :tree do
       expect(refused).to eq([409, "plan 099.00 has no open question 1 to talk through", []])
     end
 
+    # Issue 300: a block aged out into deferred/ still asks on the page.
+    it "talks through a question of a plan filed under deferred/" do
+      FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+      FileUtils.mv(File.dirname(blocked_md), File.join(plans_root, "deferred"))
+      get path
+      expect(last_response.status).to eq(200)
+    end
+
     it "starts nothing once it is answered, forgets what was said, and takes no more replies" do
       turns
       run_later

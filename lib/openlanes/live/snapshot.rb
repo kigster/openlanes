@@ -84,7 +84,7 @@ module OpenLanes
       # @return [Hash]
       def to_h
         subjects = @tree.reload.subjects
-        mine = ours(subjects)
+        mine = ours(@tree.answerable)
         { seq:         @seq,
           at:          iso(@at),
           node:        @node.wire(heartbeat_at: @at, me: true),
@@ -148,7 +148,10 @@ module OpenLanes
       # ---- plans ------------------------------------------------------------
 
       # The plans this node is working on: the board's, and any it has
-      # claimed but not yet started.
+      # claimed but not yet started. The board names a plan waiting on a
+      # person wherever it lives, so the subjects are the tree's
+      # {Plans::Tree#answerable}: read from the top level alone, a block aged
+      # out into `deferred/` left the page with its questions (issue 300).
       #
       # @param subjects [Array<OpenLanes::Plans::Subject>]
       # @return [Array<Hash>]

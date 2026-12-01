@@ -149,6 +149,38 @@ RSpec.describe OpenLanes::Live::Commands, :tree do
       end
     end
 
+    # Issue 300: an aged-out block is filed under deferred/, and the page's
+    # answer was refused with "there is no plan".
+    context "when the plan aged out into deferred/" do
+      let(:filed) { File.join(plans_root, "deferred", File.basename(path_of("002.00")).sub("⭕️", "💤")) }
+
+      before do
+        from = path_of("002.00")
+        FileUtils.mkdir_p(File.dirname(filed))
+        FileUtils.mv(from, filed)
+        File.write(File.join(filed, "delayed.md"), "Deferred by aging on 2026-10-01.\n\n#{OpenLanes::Lifecycle::AgingNote::TRIGGER}\n")
+      end
+
+      it "appends the answer in the folder where it lies" do
+        send_command("answer", plan: "002.00", question: "B1", text: "yes")
+
+        aggregate_failures do
+          expect(apply.map { [it.status, it.reason] }).to eq([["done", nil]])
+          expect(File.read(File.join(filed, "blocked.md"))).to include("## A1\n\nyes\n\nAnswered by dana on 2026-10-13")
+        end
+      end
+
+      it "holds its question, and still refuses a command that would work the plan" do
+        send_command("hold_blocked", plan: "002.00", question: "B1")
+        send_command("resume", plan: "002.00", agent: "backend-coder")
+
+        aggregate_failures do
+          expect(apply.map(&:reason)).to eq([nil, "there is no plan 002.00"])
+          expect(run_state.question_held?("002.00/B1")).to be(true)
+        end
+      end
+    end
+
     it "does not answer twice" do
       File.write(File.join(path_of("002.00"), "blocked.md"), "\n## A1\n\nno\n", mode: "a")
       send_command("answer", plan: "002.00", question: "1", text: "yes")

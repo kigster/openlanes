@@ -27,6 +27,17 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Assign::IdleReason, :tree do
     expect(reason.call([plan])).to eq("idle: waiting for answers on 002.00")
   end
 
+  # Issue 300: a block aged out into deferred/ is outside the scope read
+  # here, and the line said every plan was finished over its open questions.
+  it "names a plan waiting for answers when nothing else is in scope" do
+    allow(desk).to receive(:waiting).and_return(["002.00"])
+    expect(reason.call([])).to eq("idle: waiting for answers on 002.00")
+  end
+
+  it "says every plan is finished when nothing is in scope and nothing waits" do
+    expect(reason.call([])).to eq(described_class::ALL_FINISHED)
+  end
+
   it "names a plan held back because its state lacks a required file" do
     plans { |t| t.plan "002.00", :new, "no-spec" }
     held = tree.reload.subjects.find { it.feature.ordinal.to_s == "002.00" }

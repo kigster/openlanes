@@ -480,7 +480,7 @@ module OpenLanes
 
       # @return [Array(OpenLanes::Plans::Subject, OpenLanes::Lifecycle::Unblocker::Question)]
       def question!(command, dispatcher)
-        subject = subject!(command, dispatcher)
+        subject = asked!(command, dispatcher)
         number = command["question"][/\AB?(\d+)\z/i, 1] or raise Refusal, "#{command["question"]} is not a question number like B2"
         question = Lifecycle::Unblocker.questions(subject).find { it.number == number.to_i } or
           raise Refusal, "#{command.plan} has no open question B#{number}"
@@ -861,6 +861,17 @@ module OpenLanes
       def subject!(command, dispatcher)
         ordinal = Plans::Ordinal.parse(command.plan.to_s) or raise Refusal, "#{command.plan} is not a plan number"
         dispatcher.runner.tree.reload.find(ordinal) or raise Refusal, "there is no plan #{command.plan}"
+      end
+
+      # The plan a `blocked.md` question belongs to, which may have aged out
+      # into `deferred/` with the question still open (issue 300). Only the
+      # commands about a question look there: every other one acts on a plan
+      # somebody may work on.
+      #
+      # @return [OpenLanes::Plans::Subject]
+      def asked!(command, dispatcher)
+        ordinal = Plans::Ordinal.parse(command.plan.to_s) or raise Refusal, "#{command.plan} is not a plan number"
+        dispatcher.runner.tree.reload.locate(ordinal) or raise Refusal, "there is no plan #{command.plan}"
       end
 
       # @return [Array<String>] agents working the plan now

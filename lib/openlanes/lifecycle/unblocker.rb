@@ -128,11 +128,15 @@ module OpenLanes
       # emoji, so `unblock` refused it, so the file could never drain and the
       # folder could never leave 🟡.
       #
+      # The folder is looked for in `deferred/` too: a block that aged out is
+      # filed there with its questions, and reporting it missing left no way
+      # to answer it (issue 300).
+      #
       # @param tokens [Array<String>] `NNN`, `NNN.MM`, or several comma separated
       # @return [Array<Target>]
       def resolve(tokens)
         tokens.flat_map { |token| token.to_s.split(",") }.map(&:strip).reject(&:empty?).map do |token|
-          subject = tree.find(token)
+          subject = tree.locate(token)
           next Target.new(token:, subject: nil, problem: :missing) if subject.nil?
           next Target.new(token:, subject:, problem: :not_blocked) unless subject.file?("blocked.md")
 
@@ -331,7 +335,7 @@ module OpenLanes
       # @return [Outcome]
       def outcome(subject, result, before)
         ok, note = result.is_a?(Exception) ? [false, result.message.lines.first.to_s.strip] : result
-        current = tree.find(subject.feature.ordinal) || subject
+        current = tree.locate(subject.feature.ordinal) || subject
 
         Outcome.new(subject: current,
           ok: !!ok,

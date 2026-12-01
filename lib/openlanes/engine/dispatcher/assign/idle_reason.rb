@@ -19,10 +19,16 @@ module OpenLanes
           # @param subjects [Array<OpenLanes::Plans::Subject>] the plans in scope
           # @return [String]
           def call(subjects)
-            empty_scope(subjects) || finished(subjects) || halted || listed(reasons(subjects))
+            settled(subjects) || halted || listed(reasons(subjects))
           end
 
           private
+
+          # Nothing left to do, unless a plan is waiting on a person. One the
+          # aging sweep deferred sits in `deferred/`, outside the scope read
+          # here, so an otherwise empty or finished top level said "every
+          # plan is finished" over its open questions (issue 300).
+          def settled(subjects) = waiting.empty? ? empty_scope(subjects) || finished(subjects) : nil
 
           # Finished plans move into archive/ (N3), so an empty top level
           # after a run that shipped everything is "finished", not "no plans

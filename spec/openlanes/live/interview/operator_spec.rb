@@ -37,6 +37,14 @@ RSpec.describe OpenLanes::Live::Interview::Operator, :tree do
     expect(turns.first.id).to match(/\Au[[:alnum:]]{12}\z/)
   end
 
+  # Issue 300: a block aged out into deferred/ still asks on the page.
+  it "interviews about a plan filed under deferred/" do
+    FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+    FileUtils.mv(OpenLanes::Plans.tree(plans_root).find("002.00").feature.path, File.join(plans_root, "deferred"))
+
+    expect(interview.reply(operator).map(&:kind)).to eq(%w[question])
+  end
+
   it "briefs the model with the question, the rules and the conversation" do
     interview.reply(operator)
     prompt = spawned.first[:argv].join(" ")
