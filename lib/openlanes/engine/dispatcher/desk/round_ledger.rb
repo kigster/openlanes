@@ -61,9 +61,7 @@ module OpenLanes
           # @return [Array(Plans::Rounds, Integer), nil] the plan's rounds and
           #   its moves count; nil on a dry run or for a plan folder not on disk
           def ledger_for(subject)
-            return nil if @runner.dry_run? || !File.directory?(subject.feature.path.to_s)
-
-            state = Plans::PlanState.for(subject.feature.path)
+            state = state_of(subject) or return nil
             [Plans::Rounds.from(state), state.moves]
           end
 
@@ -71,10 +69,14 @@ module OpenLanes
 
           # @return [Integer, nil] the plan's moves count, which names its
           #   visit; nil where {#ledger_for} has nothing to read
-          def moves_of(subject)
+          def moves_of(subject) = state_of(subject)&.moves
+
+          # @return [Plans::PlanState, nil] nil on a dry run, which reads no
+          #   ledger, and for a plan folder not on disk
+          def state_of(subject)
             return nil if @runner.dry_run? || !File.directory?(subject.feature.path.to_s)
 
-            Plans::PlanState.for(subject.feature.path).moves
+            Plans::PlanState.for(subject.feature.path)
           end
 
           # Whether what is remembered under +key+ (plan, agent, state) is
