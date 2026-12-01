@@ -98,7 +98,7 @@ classDiagram
   OpenLanes__Config ..> OpenLanes__Coverage : 1
   OpenLanes__Config ..> OpenLanes__Live : 1
   OpenLanes__Config ..> OpenLanes__Memory : 1
-  OpenLanes__Config ..> OpenLanes__Plans : 1
+  OpenLanes__Config ..> OpenLanes__Plans : 2
   OpenLanes__Config ..> OpenLanes__Setup : 1
   OpenLanes__Coverage ..> OpenLanes : 5
   OpenLanes__Coverage ..> OpenLanes__Config : 1
@@ -214,7 +214,7 @@ classDiagram
   OpenLanes__Web ..> OpenLanes__Adapters : 1
   OpenLanes__Web ..> OpenLanes__Agents : 2
   OpenLanes__Web ..> OpenLanes__Apps : 3
-  OpenLanes__Web ..> OpenLanes__Config : 3
+  OpenLanes__Web ..> OpenLanes__Config : 4
   OpenLanes__Web ..> OpenLanes__Container : 2
   OpenLanes__Web ..> OpenLanes__Engine : 1
   OpenLanes__Web ..> OpenLanes__Execution : 1

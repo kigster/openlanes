@@ -8,6 +8,30 @@ RSpec.describe OpenLanes::Plans::Spec do
       expect(described_class.parse("# Just a body\n")).to be_default
     end
 
+    # spec.md as v3.1.0's `create --lane quick --depth fast` stamped it
+    # (`git show v3.1.0:lib/openlanes/lifecycle/brief.rb`, `stamp!`). This
+    # release read only `starts:`, so the plan fell back to research and
+    # went through the two phases its author had skipped.
+    context "with a spec.md v3.1.0 wrote" do
+      def stamped(lane) = described_class.parse("---\ncreated: '2026-10-01'\nlane: #{lane}\ndepth: fast\n---\n\n# Title\n")
+
+      it "reads each lane as where its plans start, with nothing to report" do
+        specs = %w[full plan quick].map { stamped(it) }
+        expect([specs.map(&:starts), specs.flat_map(&:problems)]).to eq([%i[research planning building], []])
+      end
+
+      it "lets starts: win when the plan carries both, and refuses nothing" do
+        spec = parse("lane: quick\nstarts: planning")
+        expect([spec.starts, spec.problems]).to eq([:planning, []])
+      end
+
+      it "reports a lane that never existed, naming the key to write, and still runs" do
+        spec = parse("lane: slow")
+        expect([spec.starts, spec.problems])
+          .to eq([:research, ["lane: \"slow\" is not a lane; write starts: with one of research, planning, building"]])
+      end
+    end
+
     it "reads lane, frontend and depth" do
       expect(parse("starts: building\nfrontend: false\ndepth: deep").to_h.slice(:starts, :frontend, :depth))
         .to eq(starts: :building, frontend: false, depth: :deep)

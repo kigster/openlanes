@@ -12,19 +12,18 @@ module OpenLanes
     #
     # The old spelling is read ({.translate}), said once per process
     # ({.notice}), and rewritten where it stands by `openlanes config move`
-    # ({.rewrite}). This module is the only place the old key, and what each
-    # of its values became, is written down.
+    # ({.rewrite}). The old key and what each of its values became are written
+    # down once, in {Plans::Spec}, which reads the same key in a plan's spec.md.
     module Legacy
       # The key v3.1.0 wrote, at the top level and under `commands.create`.
-      KEY = "lane"
+      KEY = Plans::Spec::LANE_KEY
 
       # What it is called now.
       NOW = "starts"
 
-      # Each lane as where its plans start: the lane that skipped nothing
-      # starts at research, the one that skipped research at planning, and
-      # the one that skipped both at building.
-      STARTS = { "full" => "research", "plan" => "planning", "quick" => "building" }.freeze
+      # Each lane as where its plans start. {Plans::Spec} owns the table,
+      # because a plan's spec.md held the same key; this is not a copy.
+      STARTS = Plans::Spec::STARTS_FOR_LANE
 
       # The command whose `commands:` section took the key as an option.
       OWNER = "create"
@@ -77,13 +76,17 @@ module OpenLanes
       # @param path [String] named in every error
       # @return [Array(String, Array<Change>)] the text to write, and what changed
       # @raise [OpenLanes::Error] when the file spells the old key in a way
-      #   that cannot be rewritten line by line (a flow mapping, an anchor)
+      #   that cannot be rewritten line by line (a flow mapping, an anchor),
+      #   or on more lines than are read (a repeated key, a second document):
+      #   every change reported is a line rewritten, and the other way round
       def rewrite(text, path:)
         wanted, changes = translate(mapping(text), path:)
         return [text, []] if changes.empty?
 
-        rewritten = text.lines.map { line(it) }.join
-        return [rewritten, changes] if mapping(rewritten) == wanted
+        lines = text.lines
+        rewritten = lines.map { line(it) }
+        raise Error, repeated(path, changes) if lines.zip(rewritten).count { |was, now| was != now } > changes.size
+        return [rewritten.join, changes] if mapping(rewritten.join) == wanted
 
         raise Error, by_hand(path, changes)
       rescue Psych::Exception
@@ -115,25 +118,34 @@ module OpenLanes
         raise Error, "#{path}: #{was} and #{now} are the same setting; keep #{now}" if mapping.key?(NOW)
         return mapping.except(KEY) if mapping[KEY].nil?
 
-        starts = starts_for(mapping[KEY], was, path)
+        starts = starts_for(mapping[KEY], was, now, path)
         changes << Change.new(was: "#{was}: #{mapping[KEY]}", now: "#{now}: #{starts}")
         mapping.to_h { |key, held| key == KEY ? [NOW, starts] : [key, held] }
       end
 
       # @param lane [Object] the old key's value, as YAML gave it
       # @param was [String] the old key's dotted name, for the error
+      # @param now [String] the key to write instead, dotted the same way
       # @return [String] where a plan in that lane starts
       # @raise [OpenLanes::Error] for a lane that never existed
-      def starts_for(lane, was, path)
-        STARTS.fetch(lane.to_s.strip.downcase) do
-          raise Error, "#{path}: #{was}: #{lane.inspect} is not one of #{STARTS.keys.join(", ")}"
-        end
+      def starts_for(lane, was, now, path)
+        Plans::Spec.starts_for_lane(lane) or raise Error, "#{path}: #{Plans::Spec.not_a_lane(lane, was:, now:)}"
       end
 
       # @return [String] the refusal for a spelling {.rewrite} cannot change in place
       def by_hand(path, changes)
         "#{path}: cannot rewrite #{changes.map(&:was).join(", ")} where it stands; " \
           "change it by hand to #{changes.map(&:now).join(", ")}"
+      end
+
+      # YAML reads the last of a repeated key and the first of several
+      # documents, so the lines holding the old key outnumber what is read.
+      # Rewriting them all would change lines nobody is told about.
+      #
+      # @return [String] the refusal for a file {.rewrite} would change more of than it reports
+      def repeated(path, changes)
+        "#{path}: #{KEY}: is written on more lines than are read (a repeated key, or a second YAML document); " \
+          "leave one, or change each by hand to #{changes.map(&:now).join(", ")}, then run `#{Project::MOVE_COMMAND}` again"
       end
 
       # @param text [String]
@@ -154,7 +166,7 @@ module OpenLanes
         "#{found[:indent]}#{NOW}:#{found[:gap]}#{found[:quote]}#{starts}#{found[:quote]}#{found[:tail]}#{text[/\R\z/]}"
       end
 
-      private_class_method :renamed, :starts_for, :by_hand, :mapping, :line
+      private_class_method :renamed, :starts_for, :by_hand, :repeated, :mapping, :line
     end
   end
 end

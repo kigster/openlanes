@@ -13,6 +13,8 @@ classDiagram
   <<module>> OpenLanes__Apps__Listing
   class OpenLanes__Apps__Runner["OpenLanes::Apps::Runner"]
   class OpenLanes__Config["OpenLanes::Config"]
+  class OpenLanes__Config__Legacy["OpenLanes::Config::Legacy"]
+  <<module>> OpenLanes__Config__Legacy
   class OpenLanes__Config__Schema["OpenLanes::Config::Schema"]
   <<module>> OpenLanes__Config__Schema
   class OpenLanes__Container["OpenLanes::Container"]
@@ -241,6 +243,7 @@ classDiagram
   OpenLanes__Web__Server ..> OpenLanes__Live__News : uses
   OpenLanes__Web__Server ..> OpenLanes__Web__Listen : uses
   OpenLanes__Web__Settings ..> OpenLanes__Config : uses
+  OpenLanes__Web__Settings ..> OpenLanes__Config__Legacy : uses
   OpenLanes__Web__Settings ..> OpenLanes__Config__Schema : uses
   OpenLanes__Web__Settings ..> OpenLanes__Error : uses
   OpenLanes__Web__Settings ..> OpenLanes__Project : uses

@@ -67,9 +67,15 @@ RSpec.describe OpenLanes::Config::Legacy do
   end
 
   describe "what is still refused" do
-    it "refuses a lane that never existed, naming the three that did" do
+    it "refuses a lane that never existed, naming the key to write and what it takes" do
       expect { parse("lane: slow\n") }
-        .to raise_error(OpenLanes::Error, /#{Regexp.escape(path)}: lane: "slow" is not one of full, plan, quick/)
+        .to raise_error(OpenLanes::Error,
+          /#{Regexp.escape(path)}: lane: "slow" is not a lane; write starts: with one of research, planning, building/)
+    end
+
+    it "says the same of the per-command spelling, under its own name" do
+      expect { parse("commands:\n  create:\n    lane: slow\n") }
+        .to raise_error(OpenLanes::Error, /commands\.create\.lane: "slow" is not a lane; write commands\.create\.starts: with one of/)
     end
 
     it "refuses both spellings of the one setting" do
@@ -104,6 +110,22 @@ RSpec.describe OpenLanes::Config::Legacy do
     it "refuses a spelling it cannot rewrite in place, rather than guess" do
       expect { described_class.rewrite("{project: l1, lane: full}\n", path:) }
         .to raise_error(OpenLanes::Error, /lane: full.*by hand/)
+    end
+
+    # YAML reads the last of a repeated key and the first document only,
+    # so rewriting every matching line would change lines nobody is told of.
+    {
+      "a repeated key"         => "lane: full\nproject: l1\nlane: quick\n",
+      "a second YAML document" => "lane: full\n---\nlane: quick\n"
+    }.each do |what, text|
+      it "refuses #{what} rather than rewrite a line it does not report" do
+        expect { described_class.rewrite(text, path:) }
+          .to raise_error(OpenLanes::Error, /lane: is written on more lines than are read.*openlanes config move/)
+      end
+    end
+
+    it "has one mapping, the plan model's" do
+      expect(described_class::STARTS).to equal(OpenLanes::Plans::Spec::STARTS_FOR_LANE)
     end
 
     it "leaves a file that is not YAML for the reader to refuse" do

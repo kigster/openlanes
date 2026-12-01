@@ -46,6 +46,7 @@ classDiagram
   OpenLanes__Config__Application ..> OpenLanes__Error : uses
   OpenLanes__Config__Legacy ..> OpenLanes__Config__Legacy__Change : uses
   OpenLanes__Config__Legacy ..> OpenLanes__Error : uses
+  OpenLanes__Config__Legacy ..> OpenLanes__Plans__Spec : uses
   OpenLanes__Config__Legacy ..> OpenLanes__Project : uses
   OpenLanes__Config__Schema ..> OpenLanes__Config__CommandsSchema : uses
   OpenLanes__Config__Secrets ..> OpenLanes__Error : uses
