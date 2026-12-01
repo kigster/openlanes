@@ -10,7 +10,7 @@ module OpenLanes
     class Changes
       # @param worktree [#path_for] where each plan's checkout lives
       # @param base [#call] `(path) -> String` the ref the branch is compared to
-      def initialize(worktree:, base: ->(path) { "#{Refresh::REMOTE}/#{Refresh.default_branch(path)}" })
+      def initialize(worktree:, base: ->(path) { "#{Refresh::REMOTE}/#{DefaultBranch.resolve(path)}" })
         @worktree = worktree
         @base = base
       end

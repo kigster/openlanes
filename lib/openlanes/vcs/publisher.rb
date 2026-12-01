@@ -61,7 +61,8 @@ module OpenLanes
 
       # @param root [String] repository the worktree belongs to
       # @param command [TTY::Command]
-      # @param base [String] the branch pull requests target
+      # @param base [String] the branch pull requests target; the
+      #   repository's default unless the caller names another
       # @param dry_run [Boolean]
       # @param github [OpenLanes::Vcs::GitHub] asked which branch an open pull
       #   request is built from
@@ -69,7 +70,7 @@ module OpenLanes
       # @param on_push [#call] called after every push this publisher makes;
       #   the run drops its pull-request snapshot there, since the head it
       #   holds is the one just replaced, and a merge asked against it is refused
-      def initialize(root:, command: TTY::Command.new(printer: :null), base: "main", dry_run: true, github: Container["github"],
+      def initialize(root:, command: TTY::Command.new(printer: :null), base: DefaultBranch.resolve(root), dry_run: true, github: Container["github"],
         events: Events::NullSink.new, on_push: -> {})
         @root = root
         @on_push = on_push

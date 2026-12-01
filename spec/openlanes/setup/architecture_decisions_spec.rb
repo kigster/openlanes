@@ -52,6 +52,24 @@ RSpec.describe OpenLanes::Setup::ArchitectureDecisions do
         persistence: %i[postgresql]))
     end
 
+    it "keeps what no list can hold in the notes, word for word, on both sides" do
+      expect([held.current, held.target])
+        .to all(have_attributes(notes: "frameworks: remix; domain: shops; ci config: .circleci/config.yml"))
+    end
+
+    it "keeps free text a person typed, and both ends of a planned port" do
+      kept = described_class.from_legacy(legacy_ci: { provider: :none, config: nil },
+        stack: { language: "Crystal", persistence: "PostgreSQL 18", from: "python/django", to: "ruby/rails" })
+      expect(kept.target).to have_attributes(languages: [],
+        persistence: [],
+        notes: "language: Crystal; persistence: PostgreSQL 18; from: python/django; to: ruby/rails")
+    end
+
+    it "notes nothing when every value fits a list" do
+      kept = described_class.from_legacy(legacy_ci: { provider: :circleci, config: nil }, stack: { language: "ruby", frameworks: %w[rails] })
+      expect(kept.target.notes).to eq("")
+    end
+
     it "takes a file with neither" do
       expect(described_class.from_legacy(legacy_ci: nil, stack: nil)).to be_empty
     end

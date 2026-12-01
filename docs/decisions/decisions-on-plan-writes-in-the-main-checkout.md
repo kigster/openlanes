@@ -12,7 +12,7 @@ This extends the 2026-10-17 rule in `lib/openlanes/lifecycle/allocator.rb`, whic
 
 ### D1. Serial plan writes run only in the primary checkout, on its default branch
 
-"The main repo" means the primary checkout (`git rev-parse --git-dir` equals `--git-common-dir`) with its default branch checked out. The default branch is origin's `HEAD`, else `main`. A linked worktree, another branch, or a detached `HEAD` is refused with a message naming why. Outside a git repository nothing is refused.
+"The main repo" means the primary checkout (`git rev-parse --git-dir` equals `--git-common-dir`) with its default branch checked out. The default branch is `default_branch:` in `.openlanes/config.yml`, else `origin/HEAD`, else `init.defaultBranch` when a local branch has that name, else the only local branch, else `main` or `master`, whichever exists. A linked worktree, another branch, or a detached `HEAD` is refused with a message naming why. Outside a git repository nothing is refused.
 
 ### D2. The rule covers three writes, and only those
 
