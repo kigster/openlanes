@@ -373,6 +373,24 @@ RSpec.describe OpenLanes::CLI::Init do
         "coverage" => include("minimum" => 90))
     end
 
+    # Issue #306: under -y these were dropped without a word, since only a
+    # word from a closed list survived the move to architecture_decisions.
+    it "keeps an older file's free-text stack: and ci.config in the notes, and shows them in the diff" do
+      File.write(file, <<~YAML)
+        project: Acme
+        ci:
+          provider: github_actions
+          config: .github/workflows/ci.yml
+        stack:
+          language: ruby
+          persistence: PostgreSQL 18
+      YAML
+      out, = run(reconfigure: true, yes: true)
+      notes = "persistence: PostgreSQL 18; ci config: .github/workflows/ci.yml"
+      expect([out, written.dig("architecture_decisions", "target"), written.key?("stack")])
+        .to match([include("+     notes: '#{notes}'"), include("languages" => %w[ruby], "ci" => %w[github_actions], "notes" => notes), false])
+    end
+
     it "shows the CI file it would write in the diff" do
       File.write(File.join(repo, "Gemfile"), "")
       out, = run(reconfigure: true, yes: true, ci: "jenkins")
