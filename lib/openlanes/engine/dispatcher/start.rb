@@ -38,7 +38,10 @@ module OpenLanes
         private
 
         # Locked before anything is recorded and before the thread, so the next
-        # tick sees it. Until the thread that releases it exists, a failure does.
+        # tick sees it. Until the thread that releases it exists, a failure does:
+        # the lock is owed back from the moment it is taken. Counted as owed
+        # only after {Launch#open}, a raise in there kept the lock, and once
+        # the loop outlives a raise (issue 305) the plan refused its own next try.
         #
         # The round is numbered after the rename, among the rounds of the
         # state it works in. Numbered before it, an agent that `starts_as`
@@ -48,8 +51,8 @@ module OpenLanes
           ordinal = subject.feature.ordinal.to_s
           owed = false
           subject = locked(agent, subject, ordinal) or return false
-          @launch.open(agent, subject, from)
           owed = true
+          @launch.open(agent, subject, from)
           begin_work(@launch.job(agent, subject, from:, round: next_round(subject, agent)), ordinal)
         rescue StandardError
           locks.release(ordinal) if owed && !runner.dry_run?
