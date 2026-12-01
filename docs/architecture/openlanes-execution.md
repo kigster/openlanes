@@ -239,9 +239,9 @@ classDiagram
   OpenLanes__Execution__Prompt ..> OpenLanes__Plans__Spec : uses
   OpenLanes__Execution__ReviewPacket ..> OpenLanes__Error : uses
   OpenLanes__Execution__ReviewPacket ..> OpenLanes__Execution__ReviewPacket__Shelf : uses
-  OpenLanes__Execution__ReviewPacket ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Execution__ReviewPacket ..> OpenLanes__UI : uses
   OpenLanes__Execution__ReviewPacket ..> OpenLanes__Vcs__GitHub : uses
+  OpenLanes__Execution__ReviewPacket__Shelf ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Execution__ReviewPacket__Shelf ..> OpenLanes__Runtime : uses
   OpenLanes__Execution__ReviewPacket__Shelf ..> OpenLanes__UI : uses
   OpenLanes__Execution__Throttle ..> OpenLanes__Execution__Throttle__Limit : uses

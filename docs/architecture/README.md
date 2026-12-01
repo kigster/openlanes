@@ -118,9 +118,9 @@ classDiagram
   OpenLanes__Engine ..> OpenLanes__Locking : 3
   OpenLanes__Engine ..> OpenLanes__Log : 3
   OpenLanes__Engine ..> OpenLanes__Memory : 1
-  OpenLanes__Engine ..> OpenLanes__Plans : 126
+  OpenLanes__Engine ..> OpenLanes__Plans : 129
   OpenLanes__Engine ..> OpenLanes__Supervision : 2
-  OpenLanes__Engine ..> OpenLanes__UI : 53
+  OpenLanes__Engine ..> OpenLanes__UI : 55
   OpenLanes__Engine ..> OpenLanes__Vcs : 15
   OpenLanes__Engine ..> OpenLanes__Web : 2
   OpenLanes__Evals ..> OpenLanes : 6

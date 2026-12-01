@@ -89,6 +89,7 @@ classDiagram
   class OpenLanes__Engine__Dispatcher__Rename__Parking["Dispatcher::Rename::Parking"]
   class OpenLanes__Engine__Dispatcher__Rename__Promotion["Dispatcher::Rename::Promotion"]
   class OpenLanes__Engine__Dispatcher__Rename__Publication["Dispatcher::Rename::Publication"]
+  class OpenLanes__Engine__Dispatcher__Rename__Reopening["Dispatcher::Rename::Reopening"]
   class OpenLanes__Engine__Dispatcher__Rename__Review["Dispatcher::Rename::Review"]
   class OpenLanes__Engine__Dispatcher__Rename__Verdicts["Dispatcher::Rename::Verdicts"]
   <<module>> OpenLanes__Engine__Dispatcher__Rename__Verdicts
@@ -148,6 +149,7 @@ classDiagram
   class OpenLanes__Engine__Recovery__Records["Recovery::Records"]
   class OpenLanes__Engine__Recovery__Round["Recovery::Round"]
   class OpenLanes__Engine__Recovery__Stranded["Recovery::Stranded"]
+  class OpenLanes__Engine__RejectionMail["RejectionMail"]
   class OpenLanes__Engine__Reviews["Reviews"]
   class OpenLanes__Engine__Reviews__Ballots["Reviews::Ballots"]
   class OpenLanes__Engine__Reviews__Build["Reviews::Build"]
@@ -454,6 +456,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Lanes --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Lanes ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Lanes__Copilot --|> OpenLanes__Engine__Dispatcher__Step : inherits
+  OpenLanes__Engine__Dispatcher__Lanes__Copilot ..> OpenLanes__Engine__Reviews : uses
   OpenLanes__Engine__Dispatcher__Lanes__Copilot ..> OpenLanes__Error : uses
   OpenLanes__Engine__Dispatcher__Lanes__Copilot ..> OpenLanes__Execution__Control : uses
   OpenLanes__Engine__Dispatcher__Lanes__Copilot ..> OpenLanes__Plans__Ordinal : uses
@@ -485,6 +488,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Rename ..> OpenLanes__Engine__Dispatcher__Rename__Parking : uses
   OpenLanes__Engine__Dispatcher__Rename ..> OpenLanes__Engine__Dispatcher__Rename__Promotion : uses
   OpenLanes__Engine__Dispatcher__Rename ..> OpenLanes__Engine__Dispatcher__Rename__Publication : uses
+  OpenLanes__Engine__Dispatcher__Rename ..> OpenLanes__Engine__Dispatcher__Rename__Reopening : uses
   OpenLanes__Engine__Dispatcher__Rename ..> OpenLanes__Engine__Dispatcher__Rename__Review : uses
   OpenLanes__Engine__Dispatcher__Rename ..> OpenLanes__Engine__Dispatcher__Rename__Verdicts : uses
   OpenLanes__Engine__Dispatcher__Rename ..> OpenLanes__Engine__Dispatcher__Rename__Verify : uses
@@ -520,6 +524,8 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Rename__Publication ..> OpenLanes__Engine__Dispatcher : uses
   OpenLanes__Engine__Dispatcher__Rename__Publication --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Publication ..> OpenLanes__Plans__ReviewLabel : uses
+  OpenLanes__Engine__Dispatcher__Rename__Reopening --|> OpenLanes__Engine__Dispatcher__Step : inherits
+  OpenLanes__Engine__Dispatcher__Rename__Reopening ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Rename__Review --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Verdicts ..> OpenLanes__Engine__Verification__Outcome : uses
   OpenLanes__Engine__Dispatcher__Rename__Verify ..> OpenLanes__Engine__Dispatcher__Rename__Verdicts : uses
@@ -681,6 +687,7 @@ classDiagram
   OpenLanes__Engine__PlanLocks ..> OpenLanes__UI : uses
   OpenLanes__Engine__PlanLocks__Refused --|> OpenLanes__Error : inherits
   OpenLanes__Engine__PrOutcomes ..> OpenLanes__Container : uses
+  OpenLanes__Engine__PrOutcomes ..> OpenLanes__Engine__RejectionMail : uses
   OpenLanes__Engine__PrOutcomes ..> OpenLanes__Error : uses
   OpenLanes__Engine__PrOutcomes ..> OpenLanes__Events__NullSink : uses
   OpenLanes__Engine__PrOutcomes ..> OpenLanes__Lifecycle : uses
@@ -719,8 +726,12 @@ classDiagram
   OpenLanes__Engine__Recovery__Stranded ..> OpenLanes__Plans__Mailbox : uses
   OpenLanes__Engine__Recovery__Stranded ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes__Engine__Recovery__Stranded ..> OpenLanes__Plans__PlanState : uses
+  OpenLanes__Engine__RejectionMail ..> OpenLanes__Plans : uses
+  OpenLanes__Engine__RejectionMail ..> OpenLanes__Plans__Mailbox : uses
+  OpenLanes__Engine__RejectionMail ..> OpenLanes__Plans__ReviewLabel : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Agents__Routing : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Config : uses
+  OpenLanes__Engine__Reviews ..> OpenLanes__Engine__RejectionMail : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Engine__Reviews__Ballots : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Engine__Reviews__Build : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Engine__Reviews__Conclusion : uses
@@ -734,6 +745,7 @@ classDiagram
   OpenLanes__Engine__Reviews__Build ..> OpenLanes__UI : uses
   OpenLanes__Engine__Reviews__Conclusion ..> OpenLanes__Engine__Reviews__Labels : uses
   OpenLanes__Engine__Reviews__Conclusion ..> OpenLanes__Plans__ReviewLabel : uses
+  OpenLanes__Engine__Reviews__Conclusion ..> OpenLanes__UI : uses
   OpenLanes__Engine__Reviews__Hold ..> OpenLanes__Engine__Reviews : uses
   OpenLanes__Engine__Reviews__Hold ..> OpenLanes__Engine__Reviews__Ballots : uses
   OpenLanes__Engine__Reviews__Hold ..> OpenLanes__Plans__PlanState : uses
