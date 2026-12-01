@@ -391,6 +391,7 @@ RSpec.describe OpenLanes::Engine::Merging, :fake_gh, :tree do
           expect(stage(2)).to eq(%w[review-rejected])
           expect(gh.dig("prs", "2", "comments").map { it["body"] }.join).to include("Cannot update PR branch due to conflicts")
           expect(rejected.status.key).to eq(:rejected)
+          expect(OpenLanes::Arbitration.counter(agents: OpenLanes::Agents::Registry.new).call(rejected)).to eq(1)
           expect(mail.map(&:to)).to include("backend-coder", "frontend-coder")
         end
       end

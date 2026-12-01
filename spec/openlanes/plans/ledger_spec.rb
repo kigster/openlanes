@@ -100,6 +100,55 @@ RSpec.describe OpenLanes::Plans::Ledger do
     end
   end
 
+  describe ".closing" do
+    let(:reading) { described_class.parse(document, file: "spec.md") }
+    let(:before) { described_class.mark(reading, "researcher") }
+    let(:signed) do
+      line = "> [2026-09-04 12:10:00 PM PDT] [ agent: researcher   status: Completed, round 1 (again) ]"
+      described_class.parse("#{document}\n#{line}\n", file: "spec.md")
+    end
+
+    it "is the agent's last line when it carries the round's number" do
+      expect(described_class.closing(reading, "researcher", round: 1).status).to eq("Completed")
+    end
+
+    it "is nil when the last line is another round's" do
+      expect(described_class.closing(reading, "researcher", round: 2)).to be_nil
+    end
+
+    # Rounds restart at 1 on each visit, so the number alone would hand a
+    # round that signed nothing the line of the visit before.
+    it "is nil when nothing was signed since the round was dispatched" do
+      expect(described_class.closing(reading, "researcher", round: 1, since: before)).to be_nil
+    end
+
+    it "is the line signed since the round was dispatched, same number or not" do
+      expect(described_class.closing(signed, "researcher", round: 1, since: before).note).to eq("again")
+    end
+
+    it "marks an agent that never wrote, so its first line closes its round" do
+      none = described_class.mark(reading, "spec-writer")
+      expect([none, described_class.closing(reading, "researcher", round: 1, since: none)&.status]).to eq(%w[- Completed])
+    end
+
+    # Any change was taken for a signature: a reviewer that tidied an old
+    # line away had the one it left read as this round's verdict.
+    it "is nil when a line was deleted and none added" do
+      tidied = described_class.parse(document.sub(/^> \[[^\]]+\] \[ agent: researcher   status: Started.*\n/, ""), file: "spec.md")
+      expect(described_class.closing(tidied, "researcher", round: 1, since: before)).to be_nil
+    end
+
+    it "is the last line rewritten in place, even with its time unchanged" do
+      edited = described_class.parse(document.sub("status: Completed, round 1 ]", "status: Completed, round 1 (rejected 1/2) ]"), file: "spec.md")
+      expect(described_class.closing(edited, "researcher", round: 1, since: before).note).to eq("rejected 1/2")
+    end
+
+    it "is the same line signed a second time" do
+      twice = described_class.parse("#{document}\n#{document.lines.grep(/status: Completed/).first}", file: "spec.md")
+      expect(described_class.closing(twice, "researcher", round: 1, since: before).status).to eq("Completed")
+    end
+  end
+
   describe ".handoff_after" do
     it "finds the next: line directly after a Completed entry in the same file" do
       reading = described_class.parse(document, file: "spec.md")

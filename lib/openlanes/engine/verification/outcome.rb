@@ -95,8 +95,10 @@ module OpenLanes
         # no `coverage:` section. A plain rejection would only say the gate
         # withheld, and the builder would go looking for a defect; this names
         # the one thing to write, in both shapes, so the next round writes it.
-        # It is signed "sent back", not "rejected" ({REJECTION}), because
-        # this one does not count.
+        # It is signed "sent back", not "rejected" ({REJECTION}): no defect
+        # was found. It counts toward the cap all the same
+        # ({OpenLanes::Arbitration::Counter::SENT_BACK}), or a gap the
+        # builders never close would send the plan round without limit.
         SETUP = <<~MARKDOWN
           Coverage is not declared yet: this branch's `.openlanes/config.yml` has no `coverage:` section, so the coverage gate had nothing to measure and `ready-to-merge` waits on it.
 
@@ -121,7 +123,7 @@ module OpenLanes
             minimum: 95
           ```
 
-          This send-back is a setup gap, not a defect, and does not count against `merge.max_rejections`.
+          This send-back is a setup gap, not a defect. It still counts toward `merge.max_rejections`, so a gap left open reaches the arbitrator.
         MARKDOWN
 
         # @param root [String] the main checkout, which the PNG's link is relative to
@@ -164,12 +166,11 @@ module OpenLanes
         # @param round [Round]
         # @param why [String, nil] Markdown saying what failed when verifier's
         #   report cannot: the app that did not start, red CI, the coverage gate
-        # @param counted [Boolean] false for a send-back that is a setup gap
-        #   rather than a defect ({SETUP}): it goes to the builders like any
-        #   rejection, but is not signed as one, so `merge.max_rejections`
-        #   never reaches the arbitrator over a missing config section
+        # @param setup [Boolean] true for a send-back that is a setup gap
+        #   rather than a defect ({SETUP}): it is worded as one, and counted
+        #   toward `merge.max_rejections` like any rejection
         # @return [Result]
-        def reject(checkout:, plan:, pull:, round:, why: nil, counted: true)
+        def reject(checkout:, plan:, pull:, round:, why: nil, setup: false)
           round.make!
           report = round.report || Report.new
           if why
@@ -177,18 +178,18 @@ module OpenLanes
             # the round reads as rejected and a later 🧪 gets a new round
             # rather than being taken for one still waiting on CI.
             write_report(round, why) unless report.verdict == :rejected
-            sign_for_verifier(plan, round, why, counted:)
+            sign_for_verifier(plan, round, why, setup:)
           end
           kept = keep(round, failing_step: report.step)
           sha, committed = commit(checkout, plan, round, "rejected")
           png = kept.find { File.basename(it) == report.screenshot }
-          body = comment(plan:, round:, report:, why:, link: link(pull, sha, png), committed:, counted:)
+          body = comment(plan:, round:, report:, why:, link: link(pull, sha, png), committed:, setup:)
           number = number_of(pull)
           @github.comment(number:, body:, repo: Vcs::GitHub.repo_of(pull.url))
           labelled = @review.call(pr: pull.url || number, label: Plans::ReviewLabel::REJECTED)
           # Asked before the move: the rename leaves +plan+'s path behind.
           unready = unready_siblings(plan, number)
-          result = send_back(plan, pull, body, labelled, counted:)
+          result = send_back(plan, pull, body, labelled, setup: (round if setup && why), why:)
           unready ? result.with(note: "#{result.note}; #{unready}") : result
         end
 
@@ -197,7 +198,7 @@ module OpenLanes
         # A commit that failed is sent back rather than reported as
         # committed: {#settle} would otherwise read the old head's CI and
         # label it ready with no `final.png` on the branch, and the missing
-        # evidence would go unnoticed. It is a send-back, not a counted
+        # evidence would go unnoticed. It is worded as a send-back, not a
         # rejection, because the code may be fine; what is wrong is the
         # checkout (a stray file, a push that would not go). Nothing past
         # this point reads CI for a round whose push failed.
@@ -282,11 +283,11 @@ module OpenLanes
         def send_back_for_quality(plan:, pull:, quality: :high)
           to = SEND_BACK.fetch(quality, :rejected)
           why = "PR ##{number_of(pull)} is labelled #{ON_QUALITY.name}, and desired_codebase_quality is #{quality}"
-          sign_for_verifier(plan, Verification.round_for(plan.feature.path), why, counted: true)
+          sign_for_verifier(plan, Verification.round_for(plan.feature.path), why)
           body = <<~MARKDOWN
             #{why}: reply in the thread of every review comment that is not ✅, with a fix or a backed-up rebuttal (R4).
           MARKDOWN
-          send_back(plan, pull, body, nil, counted: true, to:)
+          send_back(plan, pull, body, nil, to:)
         end
 
         # Why this checkout is not the pull request's code, asked before
@@ -324,7 +325,7 @@ module OpenLanes
 
         # @return [Result]
         def gated(checkout:, plan:, pull:, round:, verdict:)
-          return reject(checkout:, plan:, pull:, round:, why: SETUP, counted: false) if verdict.unconfigured?
+          return reject(checkout:, plan:, pull:, round:, why: SETUP, setup: true) if verdict.unconfigured?
           return reject(checkout:, plan:, pull:, round:, why: withheld(verdict)) if verdict.withheld?
 
           result = @review.call(pr: pull.url || number_of(pull), label: Plans::ReviewLabel::READY_TO_MERGE)
@@ -517,7 +518,7 @@ module OpenLanes
         #   the checkout, and the builders' next publish carries it.
         def uncommitted(checkout:, plan:, pull:, round:, failure:)
           why = "Verified, but #{Screenshots::FINAL} never reached the pull request, so it carries no evidence: #{failure}"
-          result = reject(checkout:, plan:, pull:, round:, why:, counted: false)
+          result = reject(checkout:, plan:, pull:, round:, why:, setup: true)
           result.with(note: "verified PR ##{number_of(pull)} but NOT published (#{failure}); #{result.note}")
         end
 
@@ -537,50 +538,58 @@ module OpenLanes
         end
 
         # A rejection verifier did not sign (the app, CI, the coverage gate)
-        # still counts against the cap. A setup send-back is signed too, so
-        # the round has its record, but as "sent back", which {#rejections}
-        # does not count.
+        # still counts against the cap. A setup send-back counts too, but
+        # is signed in {#send_back}, once the plan has moved.
         #
         # @return [void]
-        def sign_for_verifier(plan, round, why, counted:)
-          first = why.lines.first.to_s.strip.delete("()").sub(/[.:]\z/, "")
+        def sign_for_verifier(plan, round, why, setup: false)
+          return if setup
+
           Plans::PlanState.for(plan.feature.path)
-                          .sign!(agent: AGENT,
-                            round: round.number,
-                            status: "Completed",
-                            note: "#{counted ? "rejected" : "sent back"}: #{first}; signed by harness")
+                          .sign!(agent: AGENT, round: round.number, status: "Completed", note: "rejected: #{headline(why).sub(/[.:]\z/, "")}; signed by harness")
         end
 
+        # @return [String] the first line of a reason, as a signature carries it
+        def headline(why) = why.lines.first.to_s.strip.delete("()")
+
+        # A setup send-back is signed "sent back", because no defect was
+        # found, and only after the move: uncounted, the same gap sent the
+        # plan to the builders and back for as long as it stood, and signed
+        # before the move, a plan that stayed put was counted all the same.
+        #
+        # @param setup [Round, nil] the round a setup send-back ends
+        # @param why [String, nil] what the setup lacks
         # @return [Result]
-        def send_back(plan, pull, body, labelled, counted:, to: :rejected)
-          count = rejections(plan)
+        def send_back(plan, pull, body, labelled, setup: nil, why: nil, to: :rejected)
+          count = rejections(plan) + (setup ? 1 : 0)
           max = @max.respond_to?(:call) ? @max.call : @max
-          tally = counted ? "rejected #{count} of #{max}" : "sent back for setup, not counted (#{count} of #{max})"
-          @arbitration.call(plan:, count:, max:) if counted && count >= max
+          tally = "#{setup ? "sent back for setup" : "rejected"} #{count} of #{max}"
+          @arbitration.call(plan:, count:, max:) if count >= max
           # Asked before the move: the rename leaves +plan+'s path behind.
-          last_chance = after_go?(plan, count, counted)
+          last_chance = after_go?(plan, count)
           moved = @outcomes.apply(PrWatch::Outcome.new(plan: plan.feature.ordinal.to_s,
             pr: number_of(pull),
             kind: :rejected,
             comments: [{ author: AGENT, url: pull.url.to_s, body: }],
             to:))
+          OpenLanes::Arbitration.send_back!(plan, agent: AGENT, round: setup.number, why: headline(why)) if setup && moved
           label = if labelled.nil? then "labels left as #{Agents::Names::STAFF_REVIEWER} set them"
                   elsif labelled.refused? then "#{Plans::ReviewLabel::REJECTED} refused: #{labelled.reason}"
                   else Plans::ReviewLabel::REJECTED.name
                   end
           Result.new(kind: :rejected,
-            note: "verification #{counted ? "rejected" : "sent back"} PR ##{number_of(pull)}, #{tally}; #{label}" \
+            note: "verification #{setup ? "sent back" : "rejected"} PR ##{number_of(pull)}, #{tally}; #{label}" \
                   "#{"; #{moved.note}" if moved}#{"; blocked: the last verification after a go ruling failed" if (blocked = last_chance && block(plan))}",
             to: blocked ? :blocked : moved&.to)
         end
 
-        # The first counted rejection after a `cap/go` ruling (M8): the
+        # The first rejection after a `cap/go` ruling (M8): the
         # arbitrator already gave the plan its last chance, so it goes to a
         # person rather than back to the builders.
         #
         # @return [Boolean]
-        def after_go?(plan, count, counted)
-          return false unless counted && count == 1
+        def after_go?(plan, count)
+          return false unless count == 1
 
           Plans::PlanState.for(plan.feature.path).rulings.select { it["kind"] == "cap" }.last&.fetch("outcome", nil) == "go"
         end
@@ -601,8 +610,8 @@ module OpenLanes
         end
 
         # @return [String] Markdown
-        def comment(plan:, round:, report:, why:, link:, committed:, counted:)
-          lines = ["### 🧪 #{AGENT}: #{counted ? "rejected" : "sent back for setup"}, verification round #{round.number}", ""]
+        def comment(plan:, round:, report:, why:, link:, committed:, setup:)
+          lines = ["### 🧪 #{AGENT}: #{setup ? "sent back for setup" : "rejected"}, verification round #{round.number}", ""]
           if why
             lines << why
           else

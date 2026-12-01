@@ -39,6 +39,7 @@ classDiagram
   class OpenLanes__Engine__AgentLocks["AgentLocks"]
   class OpenLanes__Engine__Arbitration["Arbitration"]
   class OpenLanes__Engine__Arbitration__Asker["Arbitration::Asker"]
+  class OpenLanes__Engine__Arbitration__CapNotes["Arbitration::CapNotes"]
   class OpenLanes__Engine__Arbitration__Overtime["Arbitration::Overtime"]
   class OpenLanes__Engine__Arbitration__Retries["Arbitration::Retries"]
   class OpenLanes__Engine__Board["Board"]
@@ -311,6 +312,7 @@ classDiagram
   OpenLanes__Engine__Arbitration ..> OpenLanes__Arbitration__Effects : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Config : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Engine__Arbitration__Asker : uses
+  OpenLanes__Engine__Arbitration ..> OpenLanes__Engine__Arbitration__CapNotes : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Engine__Arbitration__Overtime : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Engine__Arbitration__Retries : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Error : uses
@@ -324,6 +326,7 @@ classDiagram
   OpenLanes__Engine__Arbitration__Asker ..> OpenLanes__Error : uses
   OpenLanes__Engine__Arbitration__Asker ..> OpenLanes__Execution : uses
   OpenLanes__Engine__Arbitration__Asker ..> OpenLanes__Execution__Executor__Handle : uses
+  OpenLanes__Engine__Arbitration__CapNotes ..> OpenLanes__Engine__Verification__Outcome : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__UI : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Config : uses
@@ -505,6 +508,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Rename__Publication ..> OpenLanes__Engine__Dispatcher : uses
   OpenLanes__Engine__Dispatcher__Rename__Publication --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Publication ..> OpenLanes__Plans__ReviewLabel : uses
+  OpenLanes__Engine__Dispatcher__Rename__Review ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Dispatcher__Rename__Review --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Verdicts ..> OpenLanes__Engine__Verification__Outcome : uses
   OpenLanes__Engine__Dispatcher__Rename__Verify ..> OpenLanes__Engine__Dispatcher__Rename__Verdicts : uses
@@ -567,6 +571,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Settle__Verdict ..> OpenLanes__Engine__Dispatcher__Settle__FailedStart : uses
   OpenLanes__Engine__Dispatcher__Settle__Verdict --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Settle__Verdict ..> OpenLanes__Plans__Ledger : uses
+  OpenLanes__Engine__Dispatcher__Settle__Verdict ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__Dispatcher__Start ..> OpenLanes__Engine__Dispatcher__Start__Adoption : uses
   OpenLanes__Engine__Dispatcher__Start ..> OpenLanes__Engine__Dispatcher__Start__Claims : uses
   OpenLanes__Engine__Dispatcher__Start ..> OpenLanes__Engine__Dispatcher__Start__Conflicts : uses
@@ -597,6 +602,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Start__Jobs ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Start__Launch --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Start__Record --|> OpenLanes__Engine__Dispatcher__Step : inherits
+  OpenLanes__Engine__Dispatcher__Start__Record ..> OpenLanes__Plans__Ledger : uses
   OpenLanes__Engine__Dispatcher__Start__Record ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Start__Session --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Start__Session ..> OpenLanes__Error : uses
@@ -644,6 +650,7 @@ classDiagram
   OpenLanes__Engine__Finishes ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__Finishes ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Agents__Names : uses
+  OpenLanes__Engine__Merging ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Container : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Engine__PrWatch : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Engine__Upkeep : uses

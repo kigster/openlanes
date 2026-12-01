@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "time"
 
 module OpenLanes
@@ -247,6 +248,60 @@ module OpenLanes
           files = reading.entries.map(&:file).uniq
           reading.entries.select { |e| e.agent == agent }
                  .max_by { |e| [e.at, files.index(e.file), e.line] }
+        end
+
+        # What an agent has signed: a fingerprint of each of its lines.
+        # Noted on a round's stage as the round is dispatched, so a line
+        # added or changed during the round can be told from one that was
+        # already there ({closing}).
+        #
+        # @param reading [OpenLanes::Plans::Ledger::Reading]
+        # @param agent [String]
+        # @return [String] `-` for an agent with no line yet
+        def mark(reading, agent) = prints(reading, agent).sort.join(",").then { it.empty? ? "-" : it }
+
+        # The line that closes one round: the agent's last, when it carries
+        # the round's number and was added or changed since the round was
+        # dispatched.
+        #
+        # The number alone does not say whose line it is. Rounds are numbered
+        # from 1 on each visit of a plan to a state, so a reviewer's round 1
+        # after the builder's fix shares its number with its round 1 before
+        # it. A round that ended without signing was settled with the earlier
+        # visit's line: one `rejected 1/2` was read again as every later
+        # round's verdict, and the plan went back to the builder each time
+        # without the count of rejections moving.
+        #
+        # Nor does "the ledger changed": a reviewer that deleted an old line
+        # and signed nothing had the line it left behind read as this
+        # round's. A deletion closes nothing; only a line that was not there
+        # at dispatch does, whether appended or rewritten in place.
+        #
+        # @param reading [OpenLanes::Plans::Ledger::Reading]
+        # @param agent [String]
+        # @param round [Integer]
+        # @param since [String, nil] the agent's {mark} when the round was
+        #   dispatched; nil for a round dispatched before marks were noted,
+        #   which is matched by its number alone
+        # @return [OpenLanes::Plans::Ledger::Entry, nil]
+        def closing(reading, agent, round:, since: nil)
+          entry = last_for(reading, agent) or return nil
+          return nil unless entry.round == round
+          return entry if since.nil?
+
+          print = print_of(entry)
+          entry if prints(reading, agent).count(print) > since.split(",").count(print)
+        end
+
+        # @return [Array<String>] one per line the agent signed
+        def prints(reading, agent) = reading.entries.select { it.agent == agent }.map { print_of(it) }
+
+        # What makes a line the one it is: when, what and for which round.
+        # Not where: a line pushed down by one above it is the same line.
+        #
+        # @return [String]
+        def print_of(entry)
+          Digest::SHA256.hexdigest([entry.at.iso8601, entry.status, entry.round, entry.note].join("\u0000"))[0, 12]
         end
 
         # The `next:` that belongs to an entry: same file, a later line, and no

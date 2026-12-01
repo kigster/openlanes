@@ -149,7 +149,7 @@ module OpenLanes
       # @param reset [Boolean] start a new record rather than update one
       # @param fields [Hash] status, started_at, finished_at, adapter, model,
       #   effort, up, down, seconds, note, from, state, to, session, cwd,
-      #   handed_back; `run` only in files older releases wrote
+      #   handed_back, ledger; `run` only in files older releases wrote
       # @return [Hash] the stage as written
       # @see Stages#stage!
       def stage!(agent:, round:, reset: false, **fields) = section(:stages).stage!(agent, round, reset, fields)

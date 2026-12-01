@@ -145,7 +145,7 @@ module OpenLanes
       end
 
       # @param subject [OpenLanes::Plans::Subject]
-      # @return [Hash, nil] `{ trigger:, key:, appellant:, message:, note: }`,
+      # @return [Hash, nil] `{ trigger:, key:, appellant:, message:, note:, notes: }`,
       #   the first that fires in the spec's order, nil when none does
       def triggered(subject)
         state = Plans::PlanState.for(subject.feature.path)
@@ -212,7 +212,7 @@ module OpenLanes
         raise Error, "the #{found[:trigger]} no longer stands" unless triggered(subject)&.fetch(:key) == found[:key]
 
         ruling = OpenLanes::Arbitration.ruling(asked.answer)
-        result = @effects.apply(plan: subject, ruling:, trigger: found[:trigger], round: asked.round, appellant: found[:appellant])
+        result = @effects.apply(plan: subject, ruling:, trigger: found[:trigger], round: asked.round, appellant: found[:appellant], grounds: found[:notes]&.grounds)
         @retries.clear(key(asked.plan, found))
         close(asked, agent, "Completed", ruling.headline) do |state|
           state.ack!(found[:message], by: agent.name) if found[:message]
@@ -307,11 +307,13 @@ module OpenLanes
       def cap(subject, state)
         return nil unless subject.status.key == :rejected
 
-        count = OpenLanes::Arbitration.counter(agents: @agents).call(subject)
+        counter = OpenLanes::Arbitration.counter(agents: @agents)
+        count = counter.call(subject)
         max = @max.call
         return nil if count < max
 
-        { trigger: "cap", key: ["cap", state.rulings.select { it["kind"] == "cap" }.last&.fetch("at", nil)], note: "rejected #{count} of #{max}" }
+        { trigger: "cap", key: ["cap", state.rulings.select { it["kind"] == "cap" }.last&.fetch("at", nil)], note: "rejected #{count} of #{max}",
+          notes: CapNotes.new(counter.rejections(subject)) }
       end
 
       # At `mvp` only: a `review-passed` pull request at 👀 with no
@@ -367,7 +369,7 @@ module OpenLanes
         pull = subject.pull_requests.last
         ["Trigger: #{found[:trigger]}", ("Pull request: #{pull.url || pull.number}" if pull),
          ("Raised by: #{found[:appellant]}" if found[:appellant]), ("Says: #{found[:note]}" if found[:note]),
-         "Plan folder: #{subject.feature.path}"].compact.join("\n")
+         found[:notes]&.brief, "Plan folder: #{subject.feature.path}"].compact.join("\n")
       end
 
       # Runs the arbitrator through an executor in the main checkout (it

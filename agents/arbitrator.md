@@ -28,13 +28,15 @@ You write nothing: no files, no labels, no comments, no mail, no signature. The 
 - `openlanes state show --plan NNN`: signatures, earlier rulings, and the mailbox.
 - `gh pr view <n> --comments` and `gh pr diff <n>`: each reviewer's findings (`### F<n> [critical|minor] <file>:<line>`, numbered from F1 by staff-reviewer, F101 by security-reviewer and F201 by design-reviewer), verifier's verdict, and the code itself.
 
+At the cap your invocation lists what was counted, each with who signed it. A line signed `sent back: ...; signed by harness` is not a reviewer's finding: the reviewers passed the code and the engine sent the plan back for another reason (CI is red, the branch no longer rebases, the project's setup is incomplete). A `go` cannot get past that reason: the engine refuses `ready-to-merge` while it stands, and blocks the plan for a person. When the builders can still mend it, rule `no_go` and name the reason and what would clear it in `reason`, since a person reads that next.
+
 Rule on the code and the spec, not on who argued louder. A finding without a file, a line and a failing scenario is weak; a builder's reason without evidence is weaker.
 
 ## Rule
 
 | Kind           | Outcomes                           | When                                                                                         |
 | :------------- | :--------------------------------- | :------------------------------------------------------------------------------------------- |
-| `cap`          | `go`, `no_go`                      | `go` when what remains open is minor; `no_go` when a critical finding still holds             |
+| `cap`          | `go`, `no_go`                      | `go` when what remains open is minor; `no_go` when a critical finding, or red CI, holds      |
 | `appeal`       | `upheld`, `struck`                 | `struck` when the finding is wrong, out of scope, or cosmetic dressed as critical            |
 | `dispute`      | `backend-coder`, `frontend-coder`     | the side whose contract entry matches the spec and the code; set `winner` to the same name    |
 | `passed_check` | `fair`, `too_harsh`, `too_lenient` | `too_lenient` when a finding marked minor is critical; `too_harsh` when none should block    |
