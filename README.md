@@ -227,7 +227,10 @@ Under `-y` it records what the scan found, never a recommendation; the defaults 
 > The project file lives at `.openlanes/config.yml`, and the whole `.openlanes/` folder is committed with the project. A project still on the old top-level `.openlanes.yml` keeps working, with a one-line notice on every command; `openlanes config move` (`-n` to preview) moves it across with `git mv`, so its history follows. A project holding both files is refused. The file never holds a secret: a `redis_url` with a password, or a token-shaped value, is refused when it is read; set `REDIS_URL` in the environment instead.
 
 > [!NOTE]
-> `.openlanes/config.yml` files written by this release can hold `architecture_decisions:`. An older openlanes refuses that key as unknown, so upgrade every machine that reads the file. A file with `ci:` or `stack:` still reads, and `init --reconfigure` moves them over.
+> `.openlanes/config.yml` files written by this release can hold `architecture_decisions:`. An older openlanes refuses that key as unknown, so upgrade every machine that reads the file. A file with `ci:` or `stack:` still reads, and `init --reconfigure` moves them over: a value its closed lists do not have, such as `persistence: PostgreSQL 18` or the CI file's path, is kept word for word in `architecture_decisions`' `notes`.
+
+> [!NOTE]
+> Upgrading from v3.1.0: its `init` wrote `lane:` into every `.openlanes.yml`, and this release calls that setting `starts:`. A file with `lane: full`, `plan` or `quick` still reads, as `starts: research`, `planning` or `building`, with a one-line notice on every command. `openlanes config move` rewrites the line where it stands as it moves the file, and prints what it rewrote; `-n` previews both. It runs on a file the schema refuses, so it is the way out of one. A plan whose `spec.md` frontmatter still says `lane:` starts where it did under v3.1.0; `starts:` wins when both are there, and nothing rewrites the plan's file.
 
 For a small mechanical task, skip research and planning:
 

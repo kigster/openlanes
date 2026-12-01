@@ -55,6 +55,18 @@ module OpenLanes
       # @return [Boolean]
       def self.standalone? = @standalone == true
 
+      # Marks a project command that must run on a file the schema refuses:
+      # the one a refusal tells the person to run. It still finds the root
+      # and moves there; only the read of the project file is skipped, and
+      # with it the file's defaults for the command's options and the notice
+      # telling the person to run the command they are running.
+      #
+      # @return [void]
+      def self.unchecked_config! = @unchecked_config = true
+
+      # @return [Boolean]
+      def self.unchecked_config? = @unchecked_config == true
+
       # The name this command is typed as, and the key its section takes
       # under `commands:` in `.openlanes/config.yml`: "run", "resync dirs", "plans".
       #
@@ -73,7 +85,7 @@ module OpenLanes
       #
       # @return [Hash{Symbol => Object}]
       def self.default_params
-        return super if standalone? || command_name.nil?
+        return super if standalone? || unchecked_config? || command_name.nil?
 
         root = Project.root or return super
         known = options.map(&:name)
@@ -261,7 +273,7 @@ module OpenLanes
                  "Run `openlanes init` to make this directory one.",
             66)
         end
-        check_config(root)
+        check_config(root) unless self.class.unchecked_config?
         return if root == Project.expand(@origin)
 
         Dir.chdir(root)

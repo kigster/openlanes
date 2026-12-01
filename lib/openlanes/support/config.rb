@@ -465,6 +465,9 @@ module OpenLanes
         path
       end
 
+      # A key an older openlanes wrote is read as what it is called now,
+      # with a one-line notice ({Legacy}); any other unknown key is refused.
+      #
       # @param text [String] the whole file
       # @param path [String] for every error message
       # @return [OpenLanes::Config]
@@ -472,7 +475,8 @@ module OpenLanes
         data = YAML.safe_load(text, permitted_classes: [Date]) || {}
         fail_with(path, "expected a mapping of settings at the top") unless data.is_a?(Hash)
 
-        settings = unset_dropped(data.transform_keys(&:to_s))
+        settings, legacy = Legacy.translate(unset_dropped(data.transform_keys(&:to_s)), path:)
+        Legacy.notice(path, legacy)
         Secrets.refuse!(settings, path)
         unknown = settings.keys - KEYS
         unless unknown.empty?

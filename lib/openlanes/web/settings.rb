@@ -64,15 +64,34 @@ module OpenLanes
           file: file(root))
       end
 
+      # A key an older openlanes wrote is judged as the engine reads it
+      # ({Config::Legacy}), so what {.read} answered validates. It answers
+      # problems and never raises: a refusal the page cannot show is a 500.
+      #
       # @param values [Hash] the whole file as the page would have it
       # @param path [String] the file a save would write, as {.file} names it
       # @return [Array<Problem>] empty when {Config.parse} accepts it
       def validate(values, path: Config::FILE)
-        parse(values, path:)
+        held, = Config::Legacy.translate(compact(values), path:)
+        refused(held, path)
+      rescue Error => e
+        [legacy_problem(e.message.delete_prefix("#{path}: "))]
+      end
+
+      # @param held [Hash] the values, unset dropped, as this release spells them
+      # @param path [String]
+      # @return [Array<Problem>]
+      def refused(held, path)
+        Config.parse(YAML.dump(held), path:)
         []
       rescue Error => e
-        problems(compact(values), e.message, path)
+        problems(held, e.message, path)
       end
+
+      # @param text [String] {Config::Legacy}'s refusal, which starts with the
+      #   old key's dotted name
+      # @return [Problem] placed on that key
+      def legacy_problem(text) = Problem.new(path: text[/\A[\w.]+/].to_s.split("."), message: text)
 
       # @param values [Hash] the whole file, already {.validate}d
       # @param path [String] the file a save would write: the parser names it
@@ -130,9 +149,23 @@ module OpenLanes
         return {} unless File.file?(path)
 
         data = YAML.safe_load_file(path, permitted_classes: [Date])
-        data.is_a?(Hash) ? Config::Schema.jsonable(compact(data)) : {}
+        data.is_a?(Hash) ? Config::Schema.jsonable(as_read(compact(data), path)) : {}
       rescue Psych::Exception
         {}
+      end
+
+      # The file's values as the engine reads them: a key an older openlanes
+      # wrote under the name it has now. Shown raw, the page drew `starts`
+      # unset over a file whose `lane: quick` the engine read as `building`.
+      # A file the reader refuses is shown as it is, for the save to refuse.
+      #
+      # @param values [Hash]
+      # @param path [String]
+      # @return [Hash]
+      def as_read(values, path)
+        Config::Legacy.translate(values, path:).first
+      rescue Error
+        values
       end
 
       # Unset is unset however the page spells it: absent, null, "" or an
@@ -169,10 +202,14 @@ module OpenLanes
       # quotes the regex (`does not match pattern: ^\s*[/~]`), which tells a
       # person typing `events.log` into a directory field nothing.
       #
+      # Every other error keeps the validator's sentence, an unknown key's
+      # among them: its error carries `false` where a schema would be, and
+      # reading a description off that raised TypeError, a 500 for the page.
+      #
       # @param error [Hash] one json_schemer error
       # @return [String]
       def readable(error)
-        description = error.dig("schema", "description")
+        description = error["schema"]["description"] if error["schema"].is_a?(Hash)
         return error.fetch("error") unless error["type"] == "pattern" && description
 
         "#{error["data"].inspect} is not accepted here: #{description}"

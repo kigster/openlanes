@@ -76,6 +76,42 @@ RSpec.describe "/api/settings", :origin do
     expect(File.read(file)).to eq("jobs: 2\n")
   end
 
+  it "answers 422, not 500, for a key nobody knows" do
+    put_settings({ "jobs" => 2, "wibble" => 1 })
+
+    expect([last_response.status, body["errors"].map { it["path"] }, File.read(file)]).to eq([422, [%w[wibble]], "jobs: 2\n"])
+  end
+
+  # Issue #306: a project file as v3.1.0's `init` wrote it.
+  context "with a file v3.1.0's init wrote" do
+    before do
+      File.write(file, "project: l1\nlane: quick\n")
+      commit_file(main, OpenLanes::Config::FILE, "project: l1\nlane: quick\n")
+      git!(main, "push", "-q", "origin", "main")
+    end
+
+    it "answers lane: as starts:, as the engine reads it" do
+      get "/api/settings"
+
+      expect([last_response.status, body["values"]]).to eq([200, { "project" => "l1", "starts" => "building" }])
+    end
+
+    it "saves what the page read back as starts:, and drops lane:" do
+      get "/api/settings"
+      put_settings(body["values"].merge("jobs" => 3))
+
+      expect(last_response.status).to eq(200)
+      saved = YAML.safe_load(git!(origin, "show", "main:#{OpenLanes::Config::FILE}"))
+      expect(saved.slice("project", "starts", "jobs", "lane")).to eq("project" => "l1", "starts" => "building", "jobs" => 3)
+    end
+
+    it "answers 422 when both spellings are sent" do
+      put_settings({ "lane" => "quick", "starts" => "building" })
+
+      expect([last_response.status, body["errors"].map { it["path"] }]).to eq([422, [%w[lane]]])
+    end
+  end
+
   it "answers 422 when values is not an object" do
     header "X-CSRF-Token", context.csrf
     header "If-Match", etag

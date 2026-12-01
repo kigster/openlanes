@@ -74,7 +74,54 @@ RSpec.describe OpenLanes::Web::Settings do
     end
   end
 
+  # Issue #306: the page read the file raw, so on a file v3.1.0's `init`
+  # wrote it showed `starts` unset while the engine read `building`.
+  describe "a file v3.1.0's init wrote" do
+    around do |example|
+      OpenLanes::Project.reset_notices!
+      example.run
+    ensure
+      OpenLanes::Project.reset_notices!
+    end
+
+    it "is read as the engine reads it, lane: as starts:" do
+      File.write(file, "project: l1\nlane: quick\n")
+      expect(described_class.read(root).values).to eq("project" => "l1", "starts" => "building")
+    end
+
+    it "reads and validates a key this release added beside the old one" do
+      File.write(file, "lane: quick\ndefault_branch: trunk\n")
+      values = described_class.read(root).values
+      expect([values, described_class.validate(values)]).to eq([{ "starts" => "building", "default_branch" => "trunk" }, []])
+    end
+
+    it "shows a lane it cannot read as the file has it, for the save to refuse" do
+      File.write(file, "lane: slow\n")
+      expect(described_class.read(root).values).to eq("lane" => "slow")
+    end
+
+    it "validates what the page sends back" do
+      File.write(file, "project: l1\nlane: quick\n")
+      expect { expect(described_class.validate(described_class.read(root).values)).to eq([]) }.not_to output.to_stderr
+    end
+
+    it "answers a problem, never an exception, for both spellings at once" do
+      problems = nil
+      expect { problems = described_class.validate({ "lane" => "quick", "starts" => "building" }) }.not_to raise_error
+      expect(problems.map(&:to_json_hash)).to all(include(path: ["lane"], message: /\S/))
+    end
+  end
+
   describe ".validate" do
+    # On a key the schema does not know, json_schemer's error carries
+    # `false` where a schema would be, and reading its description raised
+    # TypeError: a 500 where the page expected the field to mark.
+    it "answers a problem, never an exception, for a key nobody knows" do
+      problems = nil
+      expect { problems = described_class.validate({ "wibble" => 1 }) }.not_to raise_error
+      expect(problems.map(&:path)).to eq([%w[wibble]])
+    end
+
     it "accepts what Config.parse accepts, unset spelled any way" do
       expect(described_class.validate({ "jobs" => 2, "project" => "", "merge" => { "by" => nil } })).to eq([])
     end

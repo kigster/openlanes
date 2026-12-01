@@ -78,11 +78,22 @@ module OpenLanes
     # @param current [String]
     # @return [void]
     def notice(legacy, current)
-      @noticed ||= {}
-      return if @noticed[legacy]
+      say_once(legacy, "#{legacy} has moved to #{current}; run `#{MOVE_COMMAND}` to move it")
+    end
 
-      @noticed[legacy] = true
-      UI.line("#{legacy} has moved to #{current}; run `#{MOVE_COMMAND}` to move it")
+    # One line on STDERR, the first time +key+ is seen in this process and
+    # never again. Every notice about a file an older openlanes wrote goes
+    # through here, so {.reset_notices!} forgets them all.
+    #
+    # @param key [Object] what the notice is about
+    # @param message [String]
+    # @return [void]
+    def say_once(key, message)
+      @noticed ||= {}
+      return if @noticed[key]
+
+      @noticed[key] = true
+      UI.line(message)
     end
 
     # Forget which notices were printed. For specs.
