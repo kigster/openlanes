@@ -133,6 +133,7 @@ classDiagram
   class OpenLanes__Plans__Mailbox["OpenLanes::Plans::Mailbox"]
   class OpenLanes__Plans__Ordinal["OpenLanes::Plans::Ordinal"]
   class OpenLanes__Plans__PlanState["OpenLanes::Plans::PlanState"]
+  class OpenLanes__Plans__PlanState__Unreadable["OpenLanes::Plans::PlanState::Unreadable"]
   class OpenLanes__Plans__Spec["OpenLanes::Plans::Spec"]
   class OpenLanes__Plans__StateMachine["OpenLanes::Plans::StateMachine"]
   class OpenLanes__Plans__Verdict["OpenLanes::Plans::Verdict"]
@@ -366,6 +367,7 @@ classDiagram
   OpenLanes__Live__Snapshot ..> OpenLanes__Plans__GlobalLock : uses
   OpenLanes__Live__Snapshot ..> OpenLanes__Plans__Lock : uses
   OpenLanes__Live__Snapshot ..> OpenLanes__Plans__PlanState : uses
+  OpenLanes__Live__Snapshot ..> OpenLanes__Plans__PlanState__Unreadable : uses
   OpenLanes__Live__Snapshot ..> OpenLanes__Plans__Spec : uses
   OpenLanes__Live__Snapshot ..> OpenLanes__Plans__Verdict : uses
   OpenLanes__Live__Stations ..> OpenLanes__Live__Stations__Station : uses

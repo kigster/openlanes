@@ -117,7 +117,7 @@ classDiagram
   OpenLanes__Engine ..> OpenLanes__Events : 8
   OpenLanes__Engine ..> OpenLanes__Execution : 30
   OpenLanes__Engine ..> OpenLanes__Lifecycle : 11
-  OpenLanes__Engine ..> OpenLanes__Live : 11
+  OpenLanes__Engine ..> OpenLanes__Live : 12
   OpenLanes__Engine ..> OpenLanes__Locking : 3
   OpenLanes__Engine ..> OpenLanes__Log : 3
   OpenLanes__Engine ..> OpenLanes__Memory : 1
@@ -172,7 +172,7 @@ classDiagram
   OpenLanes__Live ..> OpenLanes__Events : 1
   OpenLanes__Live ..> OpenLanes__Execution : 8
   OpenLanes__Live ..> OpenLanes__Lifecycle : 7
-  OpenLanes__Live ..> OpenLanes__Plans : 29
+  OpenLanes__Live ..> OpenLanes__Plans : 30
   OpenLanes__Live ..> OpenLanes__Slack : 1
   OpenLanes__Live ..> OpenLanes__Supervision : 1
   OpenLanes__Live ..> OpenLanes__UI : 7

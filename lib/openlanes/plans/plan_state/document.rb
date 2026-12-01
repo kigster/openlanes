@@ -34,13 +34,14 @@ module OpenLanes
         def exist? = File.file?(path)
 
         # @return [Hash] the whole document, or a fresh one when there is none yet
+        # @raise [Unreadable] when the file is there and cannot be opened or parsed
         def read
-          return skeleton unless exist?
-
-          data = JSON.parse(File.read(path, encoding: "UTF-8"))
+          data = exist? ? JSON.parse(File.read(path, encoding: "UTF-8")) : nil
           data.is_a?(Hash) ? skeleton.merge(data) : skeleton
         rescue JSON::ParserError => e
-          raise Error, "#{path} is not valid JSON: #{e.message.lines.first.strip}"
+          raise Unreadable.new(dir, "is not valid JSON: #{e.message.lines.first.strip}")
+        rescue SystemCallError => e
+          raise Unreadable.new(dir, "cannot be read: #{e.message}")
         end
 
         # The first write into a {Husk} is refused: that write is what turned a
