@@ -54,6 +54,11 @@ RSpec.describe OpenLanes::Config::Legacy do
       expect([written["starts"], written.key?("lane")]).to eq(["research", false])
     end
 
+    it "reads a key this release added beside the old one" do
+      expect(quietly("project: l1\nlane: quick\ndefault_branch: trunk\n"))
+        .to have_attributes(starts: :building, default_branch: "trunk")
+    end
+
     it "reads the per-command spelling too" do
       config = quietly("commands:\n  create:\n    lane: quick\n")
       expect(config.for(:create)).to eq(starts: "building")

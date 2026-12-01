@@ -89,6 +89,12 @@ RSpec.describe OpenLanes::Web::Settings do
       expect(described_class.read(root).values).to eq("project" => "l1", "starts" => "building")
     end
 
+    it "reads and validates a key this release added beside the old one" do
+      File.write(file, "lane: quick\ndefault_branch: trunk\n")
+      values = described_class.read(root).values
+      expect([values, described_class.validate(values)]).to eq([{ "starts" => "building", "default_branch" => "trunk" }, []])
+    end
+
     it "shows a lane it cannot read as the file has it, for the save to refuse" do
       File.write(file, "lane: slow\n")
       expect(described_class.read(root).values).to eq("lane" => "slow")
