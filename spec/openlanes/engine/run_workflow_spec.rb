@@ -61,6 +61,109 @@ RSpec.describe OpenLanes::Engine::RunWorkflow, :tree do
     end
   end
 
+  # Issue 296: a checkout whose agent-lock marker says `file` refused the
+  # engine every plan, for good, so the marker is settled as the run starts.
+  describe "the checkout's alock store" do
+    let(:register) { instance_double(OpenLanes::Locking::Distributed, bind: bound) }
+    let(:bound) { outcome(:done) }
+    let(:live) { instance_double(OpenLanes::Live::Session, close: nil) }
+
+    def outcome(status, message = "") = OpenLanes::Locking::Outcome.new(status:, message:)
+
+    def lockable(live) = workflow(dry_run: false, quiet: true).send(:lockable, live)
+
+    before { OpenLanes::Engine.agent_locks = ->(dir, **) { OpenLanes::Engine::AgentLocks.new(root: dir, adapter: register) } }
+
+    context "when the checkout's marker cannot be read" do
+      let(:bound) { outcome(:mismatch, "cannot read /repo/.git/agent-locks/backend: Is a directory; fix its permissions or delete it") }
+
+      it "refuses the run with the line that says how to mend it, and starts nothing" do
+        result, = call(dry_run: false)
+
+        expect([result.failure.status, result.failure.message])
+          .to match([78, /\ANo plan can be locked in this checkout: cannot read .*fix its permissions or delete it\z/])
+        expect(OpenLanes::Engine::Runner).not_to have_received(:new)
+      end
+
+      it "closes the live board it had opened" do
+        lockable(live)
+
+        expect(live).to have_received(:close)
+      end
+    end
+
+    it "goes on once the checkout is bound, binding the checkout the plans are in" do
+      aggregate_failures do
+        expect(lockable(live)).to be_success
+        expect(register).to have_received(:bind).with(File.realpath(plans_root))
+      end
+    end
+
+    # It used to start, and then refuse every plan on every pass.
+    context "when Redis does not answer the register" do
+      let(:bound) { outcome(:failed, "Redis did not answer on redis://h:6379/0") }
+
+      it "ends the run with 69, saying so" do
+        failure = lockable(live).failure
+
+        expect([failure.status, failure.message]).to match([69, /alock did not answer.*Redis did not answer on/])
+      end
+    end
+
+    it "ends with 69, saying so, when Redis is not there at all" do
+      allow(OpenLanes::Live).to receive(:connect).and_raise(OpenLanes::Live::Unavailable, "Redis at redis://h/0 is unavailable")
+      result, = call(dry_run: false)
+
+      expect([result.failure.status, result.failure.message]).to match([69, %r{Redis at redis://h/0 is unavailable.*openlanes run needs Redis}m])
+    end
+
+    it "moves nothing on a dry run, which has no live board" do
+      call
+
+      expect(register).not_to have_received(:bind)
+    end
+
+    # "to R / edis": the box cut the line by width, inside a word.
+    context "when the checkout was moved" do
+      let(:bound) { outcome(:done, "moved this checkout's alock locks from the file store to Redis, discarding 12 file-store locks") }
+
+      it "wraps the Locks line of the startup box between words" do
+        allow(OpenLanes::UI).to receive(:box_room).and_return(40)
+        boxed = nil
+        allow(OpenLanes::UI).to receive(:box) { |_, text| boxed = text }
+        run = workflow(dry_run: false)
+        run.send(:lockable, live)
+        run.send(:startup_box)
+
+        expect(boxed.lines.map { it.delete_prefix("Locks:").strip })
+          .to eq(["moved this checkout's alock locks", "from the file store to Redis,", "discarding 12 file-store locks"])
+      end
+    end
+
+    # The whole register, on a real checkout: a second run that is refused
+    # for a held plan, or any run with --quiet, deleted a live holder's
+    # lock and said nothing, on the terminal or in the log.
+    context "with a file marker and a live holder's lock, under --quiet", :redis do
+      let(:root) { File.dirname(File.realpath(plans_root)) }
+      let(:register) { OpenLanes::Locking::Distributed.new(url: -> { TestRedis.url(9) }) }
+      let(:store) { File.join(root, ".git", "agent-locks") }
+
+      before do
+        system("git", "init", "-q", root, exception: true)
+        FileUtils.mkdir_p(store)
+        File.write(File.join(store, "backend"), "file\n")
+        Agent::Lock::Facade.new(strategies: %w[file]).acquire("lib/**", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      end
+
+      it "names the lock it discards on STDERR and in the log, before anything can refuse the run" do
+        logged = []
+        allow(OpenLanes::UI).to receive(:log) { |line, level: :info, **| logged << [level, line] }
+        expect { lockable(live) }.to output(%r{discarded file-store lock \S+\.lock\.md: lib/\*\* held by claude-1}).to_stderr
+        expect([logged.last, Dir.glob(File.join(store, "*.lock.md"))]).to match([[:warn, /lib.* held by claude-1\z/], []])
+      end
+    end
+  end
+
   # C13: the executor's throttle waits set the pause the dispatcher reads.
   it "hands the runner and its executor the one adapter pause" do
     given = {}

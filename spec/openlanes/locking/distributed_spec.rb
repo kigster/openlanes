@@ -31,8 +31,8 @@ RSpec.describe OpenLanes::Locking::Distributed, :redis do
     listed = adapter.list(root)
     released = adapter.release(scope, dir: plans, as: "openlanes@one")
 
-    expect([outcomes.map(&:status), outcomes.last.message, listed, released.status, adapter.list(root)])
-      .to eq([%i[done refused], "REFUSED, do not write here",
+    expect([outcomes.map(&:status), outcomes.last.message, outcomes.last.holder, listed, released.status, adapter.list(root)])
+      .to eq([%i[done refused], "REFUSED, do not write here", "openlanes@one (building)",
               [OpenLanes::Locking::Lock.new(agent: "openlanes@one", scope: ".plans/#{scope}", tree: root, intent: "building")],
               :done, []])
   end
@@ -98,10 +98,201 @@ RSpec.describe OpenLanes::Locking::Distributed, :redis do
   end
 
   it "says a listing that failed is unreadable" do
-    broken = Class.new { def list(**) = raise(Agent::Lock::Store::Mismatch, "this tree's locks live in redis") }.new
+    broken = Class.new { def list(**) = raise(Agent::Lock::Error, "git rev-parse failed") }.new
 
     expect { described_class.new(facade: ->(_) { broken }).list(root) }
-      .to raise_error(OpenLanes::Locking::Unreadable, /live in redis/)
+      .to raise_error(OpenLanes::Locking::Unreadable, /rev-parse failed/)
+  end
+
+  it "says a checkout no lock was taken in is bound to Redis already, and moves nothing" do
+    expect([adapter.fault(root), adapter.bind(root), adapter.fault(root)])
+      .to eq([nil, OpenLanes::Locking::Outcome.new(status: :done), nil])
+  end
+
+  it "says what kept it from asking, when a checkout cannot be asked about at all" do
+    expect(adapter.fault(File.join(root, "gone"))).to have_attributes(message: /No such file or directory/, mend: nil)
+  end
+
+  # A mismatch the marker does not explain: it changed in between, or the
+  # checkout is gone. agent-lock's own line is all there is to say.
+  describe "a mismatch with nothing in the marker to explain it" do
+    let(:refusing) do
+      Class.new { def acquire(*, **) = raise(Agent::Lock::Store::Mismatch, "this tree moved to file\nmore") }.new
+    end
+    let(:mismatched) { described_class.new(facade: ->(_) { refusing }) }
+
+    it "passes on agent-lock's first line when the marker is sound" do
+      expect(mismatched.acquire(scope, "building", dir: plans, as: "openlanes@one"))
+        .to have_attributes(status: :mismatch, message: "this tree moved to file")
+    end
+
+    it "passes it on when the marker cannot be asked either" do
+      expect(mismatched.acquire(scope, "building", dir: File.join(root, "gone"), as: "openlanes@one"))
+        .to have_attributes(status: :mismatch, message: "this tree moved to file")
+    end
+  end
+
+  # agent-lock binds a checkout to the store it used first, in
+  # `<git-common-dir>/agent-locks/backend`. One `alock` run while Redis was
+  # down leaves `file` there, and from then on every Redis facade is refused.
+  describe "in a checkout whose backend marker says file" do
+    let(:marker) { File.join(root, ".git", "agent-locks", "backend") }
+    let(:files) { Agent::Lock::Facade.new(strategies: %w[file]) }
+    let(:way_out) { /run: alock switch-backend redis/ }
+
+    def recorded = File.read(marker).strip
+
+    def files_left = Dir.glob(File.join(File.dirname(marker), "*.lock.md"), File::FNM_DOTMATCH)
+
+    def swap_stderr(io)
+      original = $stderr
+      $stderr = io
+      yield
+    ensure
+      $stderr = original
+    end
+
+    before do
+      FileUtils.mkdir_p(File.dirname(marker))
+      File.write(marker, "file\n")
+    end
+
+    it "tells the mismatch apart from an outage and from a hold, and names the way out" do
+      outcome = adapter.acquire(scope, "building", dir: plans, as: "openlanes@one")
+
+      expect([outcome.status, outcome.message]).to match([:mismatch, /live in the file store.*#{way_out.source}/])
+    end
+
+    it "says the listing is mismatched, which is one kind of unreadable" do
+      expect { adapter.list(root) }.to raise_error(OpenLanes::Locking::Mismatch, way_out)
+      expect(OpenLanes::Locking::Mismatch).to be < OpenLanes::Locking::Unreadable
+    end
+
+    it "is at fault, and a move mends it" do
+      expect(adapter.fault(root)).to have_attributes(message: /live in the file store/, mend: nil)
+    end
+
+    # The advice comes from what is wrong with the marker. Cut out of
+    # agent-lock's text, an unreadable one was answered with a switch.
+    it "tells a marker it cannot read mid-run to be mended by hand, not by a switch" do
+      FileUtils.rm(marker)
+      FileUtils.mkdir(marker)
+      outcome = adapter.acquire(scope, "building", dir: plans, as: "openlanes@one")
+
+      expect([outcome.status, outcome.message, adapter.fault(root).mend])
+        .to match([:mismatch, /\Acannot read .*backend: .*; fix its permissions or delete it\z/, "fix its permissions or delete it"])
+    end
+
+    # A full disk, or an older alock that crashed between creating the
+    # marker and writing it. Read as "nothing yet", the run started, locked
+    # no plan and ended as a success.
+    context "when the marker is empty" do
+      before { File.write(marker, "") }
+
+      it "is at fault, which a switch mends" do
+        expect(adapter.fault(root)).to have_attributes(message: /backend is empty/, mend: nil)
+      end
+
+      it "is bound to Redis, and then takes the lock" do
+        moved = adapter.bind(root)
+
+        expect([moved.status, moved.message, recorded, adapter.acquire(scope, "building", dir: plans, as: "openlanes@one").status])
+          .to eq([:done, "bound this checkout's alock locks to Redis; its marker was empty", "redis", :done])
+      end
+    end
+
+    it "moves the checkout to Redis, and then takes the lock" do
+      moved = adapter.bind(root)
+
+      expect([moved.status, moved.message, recorded, adapter.acquire(scope, "building", dir: plans, as: "openlanes@one").status])
+        .to eq([:done, "moved this checkout's alock locks from the file store to Redis", "redis", :done])
+    end
+
+    # Redis is the only store: a lock left in the file store would block
+    # nobody once the marker moves, so it is discarded, and said.
+    it "discards what the file store held, a live holder's lock included, and names it" do
+      files.acquire("lib/**", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      held = files_left
+      moved = adapter.bind(root)
+
+      expect([moved.status, moved.message, moved.discarded, recorded, files_left])
+        .to eq([:done, "moved this checkout's alock locks from the file store to Redis, discarding 1 file-store lock",
+                ["discarded file-store lock #{held.first}: lib/** held by claude-1"], "redis", []])
+    end
+
+    # Said by the register as it deletes, not handed up for a caller to
+    # print: a run refused after this, or run with --quiet, printed nothing.
+    it "writes each lock it discards to STDERR and to the log at warn, as it goes" do
+      files.acquire("lib/**", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      files.acquire("docs/**", "by hand", dir: root, agent_id: "claude-2", parent_id: false)
+      logged = []
+      allow(OpenLanes::UI).to receive(:log) { |line, level: :info, **| logged << [level, line] }
+
+      said = StringIO.new.tap { |io| swap_stderr(io) { adapter.bind(root) } }.string
+
+      expect(said).to match(%r{! discarded file-store lock \S+/lib-all-\h+\.lock\.md: lib/\*\* held by claude-1$})
+        .and match(%r{! discarded file-store lock \S+\.lock\.md: docs/\*\* held by claude-2$})
+      expect(logged).to contain_exactly([:warn, /discarding 2 file-store locks\z/],
+        [:warn, %r{\Adiscarded file-store lock \S+: lib/\*\* held by claude-1\z}],
+        [:warn, %r{\Adiscarded file-store lock \S+: docs/\*\* held by claude-2\z}])
+    end
+
+    it "deletes agent-lock's own lock records and nothing else in the checkout" do
+      File.write(File.join(root, "keep.md"), "kept")
+      files.acquire("keep.md", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      adapter.bind(root)
+
+      expect([File.read(File.join(root, "keep.md")), files_left]).to eq(["kept", []])
+    end
+
+    it "says a marker it cannot read is a mismatch, with agent-lock's line on mending it, and discards nothing" do
+      files.acquire("lib/**", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      FileUtils.rm(marker)
+      FileUtils.mkdir(marker)
+      refused = adapter.bind(root)
+
+      expect([refused.status, refused.message, files_left.size]).to match([:mismatch, /cannot read .*backend/, 1])
+    end
+
+    it "fails, moving and discarding nothing, while Redis does not answer" do
+      files.acquire("lib/**", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      down = described_class.new(url: -> { TestRedis::UNREACHABLE })
+
+      expect([down.bind(root).status, recorded, files_left.size]).to eq([:failed, "file", 1])
+    end
+
+    it "rebinds a marker that names no backend, which no lock was ever taken under" do
+      File.write(marker, "bogus\n")
+      before = adapter.fault(root)
+
+      expect([before.message, before.mend, adapter.bind(root).status, recorded, adapter.fault(root)])
+        .to match([/backend names "bogus", which is no lock store\z/, nil, :done, "redis", nil])
+    end
+
+    # The discard deletes the only file a holder's notes are in. Named by
+    # path alone, "halfway: moved Invoice, Payment left" was gone for good.
+    it "writes a lock's intent and notes to the log before it deletes the file they are in" do
+      files.acquire("lib/**", "splitting billing", dir: root, agent_id: "claude-1", parent_id: false)
+      files.note("lib/**", "halfway: moved Invoice, Payment left", dir: root, agent_id: "claude-1", parent_id: false)
+      logged = []
+      allow(OpenLanes::UI).to receive(:log) { |line, level: :info, **| logged << [level, line, files_left.size] }
+      adapter.bind(root)
+
+      expect(logged.first)
+        .to match([:warn, %r{\Afile-store lock \S+\.lock\.md \(lib/\*\* held by claude-1\) is about to be discarded; it says: splitting billing \| .*halfway: moved Invoice, Payment left\z}, 1])
+      expect(files_left).to eq([])
+    end
+
+    # Agents are started with AGENT_LOCK_BACKEND=redis, so in a checkout
+    # still marked file their own `alock` was refused as the engine was.
+    it "leaves an agent's alock in the engine's store once moved" do
+      OpenLanes::Locking.redis_url = url
+      adapter.bind(root)
+      env = OpenLanes::Locking.child_environment.merge("AGENT_ID" => "backend-coder")
+      out, status = Open3.capture2e(env, Gem.ruby, Gem.bin_path("agent-lock", "alock"), "acquire", "lib/a.rb", "writing", "--dir", root)
+
+      expect([status.exitstatus, redis.list(dir: root).records.map(&:agent_id)]).to eq([0, ["backend-coder"]]), out
+    end
   end
 
   # The contract's lifetime rule: a lock ends with the engine. agent-lock

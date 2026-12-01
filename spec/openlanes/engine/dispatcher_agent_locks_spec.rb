@@ -20,12 +20,14 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
         "claude-1 (refactoring)" if @held.any? { File.basename(dir).start_with?(it) }
       end
 
-      def acquire(dir, _intent)
-        return false if @lost.any? { File.basename(dir).start_with?(it) }
+      def claim(dir, _intent)
+        return OpenLanes::Locking::Outcome.new(status: :refused, holder: "claude-1 (refactoring)") if @lost.any? { File.basename(dir).start_with?(it) }
 
         @acquired << File.basename(dir)
-        true
+        OpenLanes::Locking::Outcome.new(status: :done)
       end
+
+      def acquire(dir, intent) = claim(dir, intent).done?
 
       def release(dir) = @released << File.basename(dir)
     end.new

@@ -17,6 +17,9 @@ module OpenLanes
       include Dry::Monads[:result]
       include Dry::Monads::Do.for(:call)
 
+      # Exit status when Redis, or what a run needs from it, is not there.
+      UNAVAILABLE = 69
+
       # `--prompt` shorter than this that names an existing file is read.
       PROMPT_PATH_LIMIT = 80
 
@@ -54,6 +57,7 @@ module OpenLanes
 
         prepare(plans, migrated)
         live = yield live_for(agents)
+        yield lockable(live)
         yield held(plans, live)
         web = yield web_for(live)
         runner = runner_for(agents, plans, live, web)
@@ -156,6 +160,35 @@ module OpenLanes
         return Success(nil) if @options[:until].to_s.strip.empty? || stop_at
 
         refusal("--until #{@options[:until]} names no state. Known: #{Plans::STATUSES.map(&:key).join(", ")}", 64)
+      end
+
+      # The checkout's alock locks, bound to Redis before any plan is tried
+      # (issue 296). agent-lock keeps a checkout in the store it used first,
+      # and one whose marker says `file` refused the engine every plan on
+      # every rescan, for good. Redis is the only store, so it is settled
+      # once, here: the checkout is moved, what the file store held is
+      # discarded, and a run that cannot be bound ends now, saying why,
+      # where it used to start and then refuse each plan.
+      #
+      # The register names each lock it discards itself, on STDERR and in
+      # the log, as it goes. The startup box only repeats the summary: it is
+      # drawn after the plans are claimed and not at all under `--quiet`, so
+      # a run refused in between once deleted a lock and said nothing.
+      #
+      # Not on a dry run, which moves nothing and has no live board.
+      #
+      # @param live [OpenLanes::Live::Session, nil]
+      # @return [Dry::Monads::Result] Success(nil)
+      def lockable(live)
+        locks = (Engine.agent_locks(@tree.dir) if live) or return Success(nil)
+        outcome = locks.bind
+        # In words, so the box wraps the line between them and not inside one.
+        return Success(outcome.message.empty? ? nil : startup("Locks", outcome.message.split)) if outcome.done?
+
+        live.close
+        return refusal("No plan can be locked in this checkout: #{outcome.message}", 78) if outcome.mismatch?
+
+        refusal("alock did not answer, and every lock lives there, so no plan could start: #{outcome.message}", UNAVAILABLE)
       end
 
       # Every plan this run was given, claimed before any agent starts and
@@ -387,10 +420,9 @@ module OpenLanes
         warn("spec.md frontmatter ignored in part, so these plans route on defaults:\n#{lines.join("\n")}")
       end
 
-      # The live board (W6, W13, W26), when this run has one: not on a dry
-      # run, which must leave nothing behind, and not without Redis, where
-      # the run goes on exactly as it did before there was a page. Either
-      # way it is said once, so a page that never updates is not a mystery.
+      # The live board (W6, W13, W26), which every run has but a dry one,
+      # which must leave nothing behind and says so. Without Redis there is
+      # no run: see {#without_live}.
       #
       # @param agents [OpenLanes::Agents::Registry]
       # @return [Dry::Monads::Result] Success(OpenLanes::Live::Session or nil)
@@ -413,17 +445,16 @@ module OpenLanes
         without_live(e.message)
       end
 
-      # A live board this run cannot do without: `run` goes on headless.
+      # Without Redis the run ends here, saying so. It used to go on with no
+      # live board, and then refused every plan it was given, since every
+      # lock lives in Redis.
       #
-      # @param message [String] why there is no board
-      # @return [Dry::Monads::Result] Success(nil)
+      # @param message [String] why there is no Redis
+      # @return [Dry::Monads::Result::Failure]
       def without_live(message)
-        unless @quiet
-          warn("#{message}\n\nThe run goes on without the live board: no page, no commands from it, and no " \
-               "plan is started until Redis answers, because every lock lives there. Start redis-server, or " \
-               "pass --redis-url.")
-        end
-        Success(nil)
+        refusal("#{message}\n\nopenlanes run needs Redis: every lock lives there, so no plan could start. " \
+                "Start redis-server, or pass --redis-url.",
+          UNAVAILABLE)
       end
 
       # Which node this engine is on the live board (see {Live::Node#role}).

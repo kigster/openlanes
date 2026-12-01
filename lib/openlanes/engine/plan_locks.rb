@@ -14,7 +14,10 @@ module OpenLanes
     # leave a folder renamed under somebody else's work. {#hold} moves it to
     # the new name.
     class PlanLocks
-      # Raised when an agent outside openlanes holds the plan.
+      # Raised when the plan's alock could not be taken. Its message says
+      # which of three things happened, since each sends whoever reads the
+      # log somewhere else: somebody holds the plan, the register did not
+      # answer, or the checkout's locks live in another store.
       class Refused < Error; end
 
       # @param agent_locks [AgentLocks, nil] nil leaves alock out
@@ -32,11 +35,13 @@ module OpenLanes
       # @param dir [String] the plan folder, before any rename
       # @param intent [String] said to whoever reads the lock
       # @return [void]
-      # @raise [Refused] when somebody else holds the folder
+      # @raise [Refused] when the folder's alock was not taken, saying why
       def reserve(ordinal, dir, intent)
         @mutex.synchronize do
           next if @held.key?(ordinal) || @reserved.key?(ordinal) || @agent_locks.nil?
-          raise Refused, "#{File.basename(dir)} is held in alock" unless @agent_locks.acquire(dir, intent)
+
+          outcome = @agent_locks.claim(dir, intent)
+          raise Refused, why(File.basename(dir), outcome) unless outcome.done?
 
           @reserved[ordinal] = dir
         end
@@ -90,6 +95,21 @@ module OpenLanes
       def count(ordinal) = @mutex.synchronize { @held.fetch(ordinal, [nil, 0]).last }
 
       private
+
+      # Every refusal used to read "is held in alock", also when Redis was
+      # down or the checkout's locks lived in the file store, and nobody
+      # held anything.
+      #
+      # @param folder [String] the plan folder's name
+      # @param outcome [Locking::Outcome] not done
+      # @return [String]
+      def why(folder, outcome)
+        case outcome.status
+        when :refused then "#{folder} is held in alock#{" by #{outcome.holder}" if outcome.holder}"
+        when :mismatch then "#{folder} cannot be locked: #{outcome.message}"
+        else "#{folder} could not be locked, alock did not answer: #{outcome.message}"
+        end
+      end
 
       # @return [void]
       def drop_reservation(ordinal)

@@ -40,6 +40,74 @@ RSpec.describe OpenLanes::Setup::Machine do
     end
   end
 
+  # Issue 296: a checkout whose agent-lock marker says `file` never starts
+  # a plan, so setup moves it to Redis, and says so when it cannot.
+  describe "the project's alock locks" do
+    subject(:machine) { described_class.new(brewfile: "/gem/Brewfile", redis_url:, capture:, install:, which:, ping:, root: "/project", locks:) }
+
+    let(:locks) { instance_double(OpenLanes::Locking::Distributed, bind: moved, fault:) }
+    let(:moved) { OpenLanes::Locking::Outcome.new(status: :done) }
+    let(:fault) { nil }
+
+    it "are bound to Redis, then checked" do
+      outcome = machine.call
+
+      expect(locks).to have_received(:bind).with("/project")
+      expect(outcome.checks.last).to have_attributes(name: "locks", ok?: true, detail: "this checkout's alock locks live in Redis")
+    end
+
+    it "are left where they are on a dry run" do
+      machine.call(dry_run: true)
+
+      expect(locks).not_to have_received(:bind)
+    end
+
+    # The check said "live in Redis" over a move that had just deleted a
+    # live holder's lock.
+    context "when setup moved them" do
+      let(:moved) { OpenLanes::Locking::Outcome.new(status: :done, message: "moved this checkout's alock locks from the file store to Redis, discarding 1 file-store lock") }
+
+      it "says so in the check" do
+        expect(machine.call.checks.last).to have_attributes(ok?: true, detail: moved.message)
+      end
+    end
+
+    context "when they could not be moved, Redis not answering" do
+      let(:moved) { OpenLanes::Locking::Outcome.new(status: :failed, message: "Redis did not answer on redis://h:6379/0") }
+      let(:fault) { OpenLanes::Locking::Fault.new(message: "this checkout's alock locks live in the file store") }
+
+      it "fail the check, which setup mends once Redis is back" do
+        expect(machine.call.checks.last)
+          .to have_attributes(name: "locks", ok?: false, detail: "#{fault.message}: #{moved.message}", fix: "openlanes setup, once Redis answers")
+      end
+    end
+
+    # `setup -n` with Redis up was told to wait for Redis.
+    context "when a dry run leaves them in the file store, Redis answering" do
+      let(:fault) { OpenLanes::Locking::Fault.new(message: "this checkout's alock locks live in the file store") }
+
+      it "says the real run moves them" do
+        expect(machine.call(dry_run: true).checks.last).to have_attributes(ok?: false, detail: fault.message, fix: /\Aopenlanes setup without -n, which moves/)
+      end
+    end
+
+    # Redis answering, and the fix still read "openlanes setup, once Redis answers".
+    context "when the marker cannot be read" do
+      let(:moved) { OpenLanes::Locking::Outcome.new(status: :mismatch, message: "cannot read /p/.git/agent-locks/backend: Permission denied; fix its permissions or delete it") }
+      let(:fault) { OpenLanes::Locking::Fault.new(message: "cannot read /p/.git/agent-locks/backend: Permission denied", mend: "fix its permissions or delete it") }
+
+      it "gives the fix that mends it" do
+        expect(machine.call.checks.last)
+          .to have_attributes(ok?: false, detail: "cannot read /p/.git/agent-locks/backend: Permission denied", fix: "fix its permissions or delete it")
+      end
+    end
+
+    it "are not asked about outside a project" do
+      expect(described_class.new(brewfile: "/gem/Brewfile", redis_url:, capture:, install:, which:, ping:, locks:).call.checks.map(&:name))
+        .to eq(%w[brew Brewfile claude gh redis])
+    end
+  end
+
   context "when the Brewfile lacks something" do
     let(:bundled) { false }
 

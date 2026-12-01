@@ -36,7 +36,7 @@ module OpenLanes
       # @param id [String] the agent id the engine's own locks carry
       # @param own [Array<String>] the engine's agents, who claim with
       #   `AGENT_ID=<name>` or `<name>-<suffix>` as their prompt tells them to
-      # @param adapter [#list, #acquire, #release, nil] see {Locking::Adapter};
+      # @param adapter [#bind, #list, #acquire, #release, nil] see {Locking::Adapter};
       #   nil reads {Locking.adapter} on every call, so one swapped in after
       #   the engine started reaches it on the next call; the last listing
       #   stands for up to {FRESH} seconds
@@ -86,6 +86,22 @@ module OpenLanes
         held.find { real(it.tree) == work }
       end
 
+      # Bind the checkout's locks to Redis, where every claim below is
+      # made: see {Locking::Adapter#bind}. Asked once, as a run starts.
+      #
+      # @return [Locking::Outcome]
+      def bind = adapter.bind(@root)
+
+      # Claim the plan's folder, and answer what the register said. Nothing
+      # is logged here: the caller is about to say why the plan was not
+      # started, and knows which plan.
+      #
+      # @param dir [String] the plan folder
+      # @param intent [String] what the engine is about to do there
+      # @return [Locking::Outcome] done, or why not: held by somebody, the
+      #   register not answering, or the checkout's locks in another store
+      def claim(dir, intent) = ask(:acquire, scope(dir), intent, dir: File.dirname(dir))
+
       # Claim the plan's folder. False when somebody holds it, or when the
       # register did not answer; either way the plan is left alone.
       #
@@ -108,7 +124,7 @@ module OpenLanes
       # @return [Boolean] the engine itself, one of its agents, or a sub-agent of one
       def ours?(agent) = agent == @id || @own.any? { agent == it || agent.start_with?("#{it}-") }
 
-      # @return [#list, #acquire, #release]
+      # @return [#bind, #list, #acquire, #release]
       def adapter = @adapter || Locking.adapter
 
       # @return [Array<Locking::Lock>] every active lock, at most {FRESH} seconds old
@@ -137,10 +153,17 @@ module OpenLanes
       # @return [Boolean] done; false when refused, or when alock failed,
       #   since a plan nobody could check is left alone
       def run(action, *args, dir:)
-        outcome = adapter.public_send(action, *args, dir:, as: @id)
-        @mutex.synchronize { @snapshot = nil }
-        say_failed(action, args.first, outcome) if outcome.failed?
+        outcome = ask(action, *args, dir:)
+        say_failed(action, args.first, outcome) if outcome.failed? || outcome.mismatch?
         outcome.done?
+      end
+
+      # @return [Locking::Outcome] the register's answer; the listing is
+      #   stale from here, whatever it was
+      def ask(action, *, dir:)
+        outcome = adapter.public_send(action, *, dir:, as: @id)
+        @mutex.synchronize { @snapshot = nil }
+        outcome
       end
 
       # @return [void]

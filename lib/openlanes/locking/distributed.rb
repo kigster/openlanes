@@ -40,9 +40,14 @@ module OpenLanes
       FACADE = ->(url) { Agent::Lock.distributed(redis_url: url) }
 
       # What can go wrong in one call that may go right in the next: Redis
-      # not answering or dropping, a checkout whose locks live in the file
-      # store, a scope outside the checkout, `git` or `ps` failing underneath.
+      # not answering or dropping, a scope outside the checkout, `git` or
+      # `ps` failing underneath.
       PASSING = [Agent::Lock::Error, Agent::Lock::RedisUnavailableError, ::Redis::BaseError, SystemCallError].freeze
+
+      # The checkout's backend marker names another store than Redis. A
+      # child of `Agent::Lock::Error`, so it is rescued ahead of {PASSING}:
+      # the next call gets the same answer, and only a switch changes it.
+      MISMATCH = Agent::Lock::Store::Mismatch
 
       # @param facade [#call] see {FACADE}
       # @param url [#call] the Redis to lock on, asked on every call so a
@@ -52,25 +57,51 @@ module OpenLanes
         @url = url
       end
 
+      # What a move discarded is said here, as it happens, and not left to
+      # the caller: a run that bound the checkout and was then refused for
+      # another reason, or was run with `--quiet`, once deleted a live
+      # holder's lock with nothing on the terminal or in the log. A lock's
+      # progress notes go to the log before the move deletes their file.
+      #
+      # @param root [String]
+      # @return [Outcome]
+      def bind(root)
+        Marker.new(root, url: @url.call, keep: ->(line) { UI.log(line, level: :warn) }).move.tap { announce(it) }
+      rescue MISMATCH => e
+        # A marker that cannot be read: agent-lock's line says how to mend it.
+        Outcome.new(status: :mismatch, message: first_line(e))
+      rescue *PASSING => e
+        Outcome.new(status: :failed, message: first_line(e))
+      end
+
+      # @param root [String]
+      # @return [Fault, nil]
+      def fault(root)
+        Marker.new(root).fault
+      rescue *PASSING => e
+        Fault.new(message: first_line(e))
+      end
+
       # @param root [String]
       # @return [Array<Lock>]
       # @raise [Unreadable]
       def list(root)
         facade.list(dir: root).records.filter_map do |record|
-          next unless record.status == Agent::Lock::Record::ACTIVE
-
-          Lock.new(agent: record.agent_id.to_s, scope: record.scope.to_s, tree: record.tree.to_s, intent: presence(record.intent))
+          lock_of(record) if record.status == Agent::Lock::Record::ACTIVE
         end
+      rescue MISMATCH => e
+        raise Mismatch, way_out(e, root)
       rescue *PASSING => e
         raise Unreadable, first_line(e)
       end
 
-      # @return [Outcome] `:done` for `:acquired` and `:already_mine`
-      def acquire(scope, intent, dir:, as:) = change { facade.acquire(scope, intent, dir:, agent_id: as, parent_id: false) }
+      # @return [Outcome] `:done` for `:acquired` and `:already_mine`;
+      #   `:refused` names the holder in the way
+      def acquire(scope, intent, dir:, as:) = change(dir) { facade.acquire(scope, intent, dir:, agent_id: as, parent_id: false) }
 
       # @return [Outcome] `:done` for `:released`, `:refused` for `:not_found`
       def release(scope, dir:, as:)
-        change do
+        change(dir) do
           result = facade.release(scope, dir:, agent_id: as, parent_id: false)
           next Outcome.new(status: :refused, message: "NOT LOCKED #{scope}") if result.status == :not_found
 
@@ -80,13 +111,29 @@ module OpenLanes
 
       private
 
+      # A warn-level log line and a STDERR line per lock, whatever the
+      # caller prints or does next.
+      #
+      # @param outcome [Outcome]
+      # @return [void]
+      def announce(outcome)
+        UI.log(outcome.message, level: :warn) unless outcome.message.empty?
+        outcome.discarded.each do |line|
+          UI.log(line, level: :warn)
+          UI.line(line, bullet: "!")
+        end
+      end
+
+      # @param dir [String] inside the checkout asked about
       # @yieldreturn [Agent::Lock::Manager::Result, Outcome]
       # @return [Outcome]
-      def change
+      def change(dir)
         answer = yield
         answer.is_a?(Outcome) ? answer : Outcome.new(status: :done, message: answer.message.to_s)
       rescue Agent::Lock::Refused => e
-        Outcome.new(status: :refused, message: first_line(e))
+        Outcome.new(status: :refused, message: first_line(e), holder: e.result&.record&.then { lock_of(it).to_s })
+      rescue MISMATCH => e
+        Outcome.new(status: :mismatch, message: way_out(e, dir))
       rescue *PASSING => e
         Outcome.new(status: :failed, message: first_line(e))
       end
@@ -101,6 +148,28 @@ module OpenLanes
       # @param error [Exception]
       # @return [String] its first line, any URL's credentials masked
       def first_line(error) = error.message.lines.first.to_s.strip.gsub(%r{\S+://\S+}) { Live.redact(it) }
+
+      # agent-lock's own advice ends "build it with strategies: %w[file]",
+      # which is for whoever wrote the facade. Whoever reads the log needs
+      # what mends this checkout, so the marker is asked what is wrong with
+      # it: a switch moves one that names another store, and does nothing
+      # for one that cannot be read.
+      #
+      # @param error [Agent::Lock::Store::Mismatch]
+      # @param dir [String] inside the checkout that refused
+      # @return [String] what is wrong, then what mends it
+      def way_out(error, dir)
+        fault = Marker.new(dir).fault or return first_line(error)
+        "#{fault.message}; #{fault.mend || "run: #{Marker::SWITCH}"}"
+      rescue *PASSING
+        first_line(error)
+      end
+
+      # @param record [Agent::Lock::Record]
+      # @return [Lock]
+      def lock_of(record)
+        Lock.new(agent: record.agent_id.to_s, scope: record.scope.to_s, tree: record.tree.to_s, intent: presence(record.intent))
+      end
 
       # @param text [String, nil]
       # @return [String, nil]

@@ -178,7 +178,7 @@ Requirements:
 | [`claude`](https://docs.anthropic.com/en/docs/claude-code) CLI | the default agent adapter; `codex`, `pi`, `grok` and `gemini` are optional alternatives per phase |
 | `git`                                                          | one worktree and branch per plan (`--isolation shared` needs no git)            |
 | [`gh`](https://cli.github.com/), signed in                     | pushing branches, opening pull requests, `resync prs`                           |
-| Redis                                                          | the control room (`start`, `web`); `run` falls back to headless without it      |
+| Redis                                                          | the control room (`start`, `web`) and every lock; `run` and `start` exit 69 without it |
 
 ```bash
 gem install openlanes agent-lock agent-evals -N
