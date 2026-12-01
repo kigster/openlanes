@@ -191,6 +191,7 @@ classDiagram
   OpenLanes__Setup ..> OpenLanes__Config : 4
   OpenLanes__Setup ..> OpenLanes__Live : 2
   OpenLanes__Setup ..> OpenLanes__UI : 2
+  OpenLanes__Setup ..> OpenLanes__Vcs : 1
   OpenLanes__Skills ..> OpenLanes : 1
   OpenLanes__Slack ..> OpenLanes : 8
   OpenLanes__Slack ..> OpenLanes__Config : 2
@@ -224,7 +225,7 @@ classDiagram
   OpenLanes__Web ..> OpenLanes__Log : 1
   OpenLanes__Web ..> OpenLanes__Plans : 17
   OpenLanes__Web ..> OpenLanes__UI : 2
-  OpenLanes__Web ..> OpenLanes__Vcs : 2
+  OpenLanes__Web ..> OpenLanes__Vcs : 4
 ```
 
 - [OpenLanes](openlanes.md)

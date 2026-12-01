@@ -66,6 +66,7 @@ classDiagram
   <<module>> OpenLanes__UI
   class OpenLanes__Vcs["OpenLanes::Vcs"]
   <<module>> OpenLanes__Vcs
+  class OpenLanes__Vcs__DefaultBranch["OpenLanes::Vcs::DefaultBranch"]
   class OpenLanes__Vcs__GitHub["OpenLanes::Vcs::GitHub"]
   class OpenLanes__Web["OpenLanes::Web"]
   <<module>> OpenLanes__Web
@@ -251,6 +252,8 @@ classDiagram
   OpenLanes__Web__SettingsSave ..> OpenLanes__Error : uses
   OpenLanes__Web__SettingsSave ..> OpenLanes__Execution__Boundary : uses
   OpenLanes__Web__SettingsSave ..> OpenLanes__Project : uses
+  OpenLanes__Web__SettingsSave ..> OpenLanes__Vcs : uses
+  OpenLanes__Web__SettingsSave ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Web__SettingsSave ..> OpenLanes__Web__Settings : uses
   OpenLanes__Web__SettingsSave ..> OpenLanes__Web__SettingsSave__Refused : uses
   OpenLanes__Web__Worktrees ..> OpenLanes__Error : uses

@@ -57,6 +57,34 @@ RSpec.describe OpenLanes::Web::SettingsSave, :origin do
     expect(origin_main).to eq(head)
   end
 
+  # Issue 307: the save asked for `main` by name, so a repository on
+  # `master` was refused as not_on_main and fetched an `origin/main` its
+  # origin never had.
+  context "when the repository's default branch is master" do
+    before do
+      git!(main, "branch", "-m", "main", "master")
+      git!(main, "push", "-q", "-u", "origin", "master")
+    end
+
+    it "commits on master and pushes master, sanctioning that push" do
+      outcome = save({ "jobs" => 4 })
+
+      aggregate_failures do
+        expect(outcome.status).to eq(200)
+        expect(outcome.body).to include(changed: true, commit: head)
+        expect(git!(origin, "rev-parse", "master")).to eq(head)
+        expect(boundary).to have_received(:sanction).with(main, "origin", "master")
+      end
+    end
+
+    it "refuses on another branch, naming master" do
+      git!(main, "checkout", "-q", "-b", "other")
+      outcome = save({ "jobs" => 3 })
+
+      expect(outcome.body).to eq(refusal: "not_on_main", reason: "the main checkout is on other, not master")
+    end
+  end
+
   context "when a refusal applies" do
     def expect_untouched(outcome, refusal)
       expect(outcome.status).to eq(409)

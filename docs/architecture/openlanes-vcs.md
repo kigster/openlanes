@@ -91,6 +91,7 @@ classDiagram
   OpenLanes__Vcs__Publisher ..> OpenLanes__Lifecycle__Completion : uses
   OpenLanes__Vcs__Publisher ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes__Vcs__Publisher ..> OpenLanes__Plans__ReviewLabel : uses
+  OpenLanes__Vcs__Publisher ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Vcs__Publisher ..> OpenLanes__Vcs__GitHub : uses
   OpenLanes__Vcs__Refresh ..> OpenLanes__Container : uses
   OpenLanes__Vcs__Refresh ..> OpenLanes__UI : uses
