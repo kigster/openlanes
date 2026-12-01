@@ -26,6 +26,21 @@ RSpec.describe OpenLanes::Setup::CiScaffold do
       .to all(be_a(Hash))
   end
 
+  # Issue 307: the workflow ran on pushes to `main` whatever the repository
+  # called its default branch, so on `master` no push ever started it.
+  it "runs the GitHub workflow on pushes to the repository's default branch" do
+    system("git", "-C", root, "init", "-q", "--initial-branch=master", out: File::NULL, err: File::NULL)
+    scaffold(:github_actions).call
+
+    expect(YAML.safe_load(read(".github/workflows/ci.yml")).dig(true, "push", "branches")).to eq(["master"])
+  end
+
+  it "runs it on main outside a repository" do
+    scaffold(:github_actions).call
+
+    expect(YAML.safe_load(read(".github/workflows/ci.yml")).dig(true, "push", "branches")).to eq(["main"])
+  end
+
   it "uses the stack's conventional pair for another language" do
     scaffold(:github_actions, OpenLanes::Setup::Stack.new(language: "node")).call
     expect(read(".github/workflows/ci.yml")).to include("npm run lint", "npm test")

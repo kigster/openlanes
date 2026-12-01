@@ -54,6 +54,8 @@ classDiagram
   class OpenLanes__Setup__StackDocument["StackDocument"]
   class OpenLanes__UI["OpenLanes::UI"]
   <<module>> OpenLanes__UI
+  class OpenLanes__Vcs["OpenLanes::Vcs"]
+  <<module>> OpenLanes__Vcs
   OpenLanes__Setup ..> OpenLanes__Config : uses
   OpenLanes__Setup ..> OpenLanes__Setup__CiDetector : uses
   OpenLanes__Setup ..> OpenLanes__Setup__Extraction : uses
@@ -69,6 +71,7 @@ classDiagram
   OpenLanes__Setup__ArchitectureScan ..> OpenLanes__Setup__ArchitectureScan__Manifests : uses
   OpenLanes__Setup__ArchitectureScan ..> OpenLanes__Setup__CiDetector : uses
   OpenLanes__Setup__ArchitectureScan ..> OpenLanes__Setup__StackDetector : uses
+  OpenLanes__Setup__CiScaffold ..> OpenLanes__Vcs : uses
   OpenLanes__Setup__ConfigMove ..> OpenLanes : uses
   OpenLanes__Setup__ConfigMove ..> OpenLanes__Config__Legacy : uses
   OpenLanes__Setup__ConfigMove ..> OpenLanes__Error : uses

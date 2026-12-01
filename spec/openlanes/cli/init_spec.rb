@@ -409,4 +409,52 @@ RSpec.describe OpenLanes::CLI::Init do
       expect(out).to start_with("No changes.")
     end
   end
+
+  # Issue 307: init finished, said "Next: openlanes create", and create then
+  # refused because the checkout was not on the branch plans are created on.
+  context "with a real repository" do
+    def git(*) = system("git", "-C", repo, "-c", "user.name=Example Dev", "-c", "user.email=dev@example.test", "-c", "commit.gpgsign=false", *, out: File::NULL, err: File::NULL)
+
+    before do
+      FileUtils.rm_rf(File.join(repo, ".git"))
+      git("init", "-q", "--initial-branch=master")
+      git("commit", "-q", "--allow-empty", "-m", "initial")
+    end
+
+    it "says nothing about the branch on the one plans are created on" do
+      _, err, status = run(yes: true)
+
+      aggregate_failures do
+        expect(status).to eq(0)
+        expect(err).to include("Next: openlanes create")
+        expect(err).not_to include("Plans are created on")
+      end
+    end
+
+    it "warns on another branch, naming both and the key that overrides it" do
+      git("checkout", "-q", "-b", "kig/side")
+      _, err, status = run(yes: true)
+
+      aggregate_failures do
+        expect(status).to eq(0)
+        expect(err).to include("Plans are created on master, and this checkout is on kig/side.",
+          "Switch to master before openlanes create, or set default_branch:",
+          "in .openlanes/config.yml if plans belong on another branch.")
+      end
+    end
+
+    it "names a detached HEAD as one" do
+      git("checkout", "-q", "--detach")
+      _, err, = run(yes: true)
+
+      expect(err).to include("this checkout is on a detached HEAD")
+    end
+
+    it "keeps the warning to itself under --quiet" do
+      git("checkout", "-q", "-b", "kig/side")
+      _, err, = run(yes: true, quiet: true)
+
+      expect(err).not_to include("Plans are created on")
+    end
+  end
 end

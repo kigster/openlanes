@@ -6,6 +6,7 @@
 classDiagram
   class OpenLanes["OpenLanes"]
   <<module>> OpenLanes
+  class OpenLanes__Config["OpenLanes::Config"]
   class OpenLanes__Container["OpenLanes::Container"]
   class OpenLanes__Error["OpenLanes::Error"]
   class OpenLanes__Events__NullSink["OpenLanes::Events::NullSink"]
@@ -17,6 +18,8 @@ classDiagram
   class OpenLanes__Plans__Ordinal["OpenLanes::Plans::Ordinal"]
   class OpenLanes__Plans__PlanState["OpenLanes::Plans::PlanState"]
   class OpenLanes__Plans__ReviewLabel["OpenLanes::Plans::ReviewLabel"]
+  class OpenLanes__Project["OpenLanes::Project"]
+  <<module>> OpenLanes__Project
   class OpenLanes__UI["OpenLanes::UI"]
   <<module>> OpenLanes__UI
   class OpenLanes__Vcs["OpenLanes::Vcs"]
@@ -27,6 +30,7 @@ classDiagram
   class OpenLanes__Vcs__CiGate["CiGate"]
   <<module>> OpenLanes__Vcs__CiGate
   class OpenLanes__Vcs__CiWatch["CiWatch"]
+  class OpenLanes__Vcs__DefaultBranch["DefaultBranch"]
   class OpenLanes__Vcs__DiffSize["DiffSize"]
   <<module>> OpenLanes__Vcs__DiffSize
   class OpenLanes__Vcs__GitHub["GitHub"]
@@ -47,6 +51,7 @@ classDiagram
   class OpenLanes__Vcs__Worktree["Worktree"]
   OpenLanes__Vcs ..> OpenLanes__Container : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__Buckets : uses
+  OpenLanes__Vcs ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__GitHub : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__LabelMigration : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__LabelSync : uses
@@ -54,15 +59,19 @@ classDiagram
   OpenLanes__Vcs ..> OpenLanes__Vcs__Prewarm : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__Publisher : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__PullSnapshot : uses
-  OpenLanes__Vcs ..> OpenLanes__Vcs__Refresh : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__Review : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__Warmup : uses
   OpenLanes__Vcs ..> OpenLanes__Vcs__Worktree : uses
+  OpenLanes__Vcs__Changes ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Vcs__Changes ..> OpenLanes__Vcs__Refresh : uses
   OpenLanes__Vcs__CiWatch ..> OpenLanes__Error : uses
   OpenLanes__Vcs__CiWatch ..> OpenLanes__UI : uses
   OpenLanes__Vcs__CiWatch ..> OpenLanes__Vcs__CiGate : uses
   OpenLanes__Vcs__CiWatch ..> OpenLanes__Vcs__GitHub : uses
+  OpenLanes__Vcs__DefaultBranch ..> OpenLanes__Config : uses
+  OpenLanes__Vcs__DefaultBranch ..> OpenLanes__Error : uses
+  OpenLanes__Vcs__DefaultBranch ..> OpenLanes__Project : uses
+  OpenLanes__Vcs__DiffSize ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Vcs__DiffSize ..> OpenLanes__Vcs__Refresh : uses
   OpenLanes__Vcs__GitHub ..> OpenLanes__Error : uses
   OpenLanes__Vcs__GitHub ..> OpenLanes__UI : uses
@@ -73,6 +82,7 @@ classDiagram
   OpenLanes__Vcs__LabelMigration ..> OpenLanes__UI : uses
   OpenLanes__Vcs__LabelSync ..> OpenLanes__Container : uses
   OpenLanes__Vcs__LabelSync ..> OpenLanes__Plans__ReviewLabel : uses
+  OpenLanes__Vcs__Mainline ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Vcs__Prewarm ..> OpenLanes__UI : uses
   OpenLanes__Vcs__Publisher ..> OpenLanes__Container : uses
   OpenLanes__Vcs__Publisher ..> OpenLanes__Error : uses
@@ -81,9 +91,11 @@ classDiagram
   OpenLanes__Vcs__Publisher ..> OpenLanes__Lifecycle__Completion : uses
   OpenLanes__Vcs__Publisher ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes__Vcs__Publisher ..> OpenLanes__Plans__ReviewLabel : uses
+  OpenLanes__Vcs__Publisher ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Vcs__Publisher ..> OpenLanes__Vcs__GitHub : uses
   OpenLanes__Vcs__Refresh ..> OpenLanes__Container : uses
   OpenLanes__Vcs__Refresh ..> OpenLanes__UI : uses
+  OpenLanes__Vcs__Refresh ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Vcs__RenameDate ..> OpenLanes__Plans__Lock : uses
   OpenLanes__Vcs__RenameDate ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Vcs__Review ..> OpenLanes__Plans__ReviewLabel : uses
@@ -95,6 +107,7 @@ classDiagram
   OpenLanes__Vcs__Worktree ..> OpenLanes : uses
   OpenLanes__Vcs__Worktree ..> OpenLanes__Error : uses
   OpenLanes__Vcs__Worktree ..> OpenLanes__UI : uses
+  OpenLanes__Vcs__Worktree ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Vcs__Worktree ..> OpenLanes__Vcs__Prewarm : uses
   OpenLanes__Vcs__Worktree ..> OpenLanes__Vcs__Refresh : uses
 ```

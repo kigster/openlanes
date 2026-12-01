@@ -23,8 +23,9 @@ module OpenLanes
     def mainline(root:, **) = Mainline.new(root:, **)
 
     # @param root [String] any checkout of the repository
-    # @return [String] the branch `origin/HEAD` names, e.g. "main"
-    def default_branch(root) = Refresh.default_branch(root)
+    # @return [String] the repository's default branch, e.g. "main"; how it
+    #   is found is {DefaultBranch}'s to say
+    def default_branch(root) = DefaultBranch.resolve(root)
 
     # @return [OpenLanes::Vcs::Publisher]
     def publisher(**) = Publisher.new(**)

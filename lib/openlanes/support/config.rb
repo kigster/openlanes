@@ -13,6 +13,8 @@ module OpenLanes
   #   frontend: false           # a spec's `frontend:` when spec.md omits it
   #   jobs: 4                   # how many plans `openlanes run` works on at once
   #   adapter: codex            # the coding agent for every agent that names none (plan 040)
+  #   default_branch: trunk     # the branch plans are created on and pull requests
+  #                             # target; unset: found from git (Vcs::DefaultBranch)
   #   redis_url: redis://10.0.4.2:6379/0  # the Redis the live run shares (W16)
   #   redis_outage_hours: 1     # how long agents stay paused for a lost Redis
   #                             # before the run shuts down (W32); any positive number
@@ -105,6 +107,9 @@ module OpenLanes
   #   @return [String, nil] one of {Adapters.names}: what an agent runs on when
   #     neither the plan nor its own frontmatter names one; nil is
   #     {Adapters::DEFAULT}
+  # @!attribute [r] default_branch
+  #   @return [String, nil] `default_branch`: the branch plans are created on
+  #     and pull requests target; nil lets {Vcs.default_branch} find it
   # @!attribute [r] redis_url
   #   @return [String, nil] where the live run keeps its board, its commands
   #     and its plan claims; `--redis-url` beats it, and it beats `$REDIS_URL`
@@ -185,6 +190,7 @@ module OpenLanes
     :frontend,
     :jobs,
     :adapter,
+    :default_branch,
     :redis_url,
     :redis_outage_hours,
     :ci_pending_hours,
@@ -211,7 +217,7 @@ module OpenLanes
     :agents,
     :application,
     :slack) do
-    def initialize(path: nil, project: nil, starts: nil, frontend: nil, jobs: nil, adapter: nil, redis_url: nil,
+    def initialize(path: nil, project: nil, starts: nil, frontend: nil, jobs: nil, adapter: nil, default_branch: nil, redis_url: nil,
       redis_outage_hours: nil, ci_pending_hours: nil, redis_backoff: {}, commands: {}, merge_by: nil, app: nil, aging_since: nil, questions_model: nil, merge_max_rejections: nil,
       desired_codebase_quality: nil, coverage: nil, ci: nil, stack: nil, architecture_decisions: nil, events_enabled: false, events_dir: nil, review_adapters: [], refactor_threshold: nil, refactor_lock_hours: nil, chime: nil, budget_plan_usd: nil, sizing: Agents::Sizing.new, agents: Agents::Overrides.new, application: nil, slack: {}) # rubocop:disable Naming/MethodParameterName
       super
@@ -305,7 +311,7 @@ module OpenLanes
     # @return [Hash{String => Object}]
     def to_settings
       settings = { "project" => project, "starts" => starts&.to_s, "frontend" => frontend, "jobs" => jobs,
-                   "adapter" => adapter, "redis_url" => redis_url, "redis_outage_hours" => redis_outage_hours,
+                   "adapter" => adapter, "default_branch" => default_branch, "redis_url" => redis_url, "redis_outage_hours" => redis_outage_hours,
                    "ci_pending_hours" => ci_pending_hours,
                    "redis_backoff" => (redis_backoff.transform_keys(&:to_s) unless redis_backoff.empty?),
                    "desired_codebase_quality" => desired_codebase_quality&.to_s, "merge" => merge_settings,
@@ -485,6 +491,7 @@ module OpenLanes
           frontend:  frontend(settings, path),
           jobs:      jobs(settings, path),
           adapter:   adapter(settings, path),
+          default_branch: default_branch(settings, path),
           redis_url: redis_url(settings, path),
           redis_outage_hours: hours(settings, "redis_outage_hours", path),
           ci_pending_hours: hours(settings, "ci_pending_hours", path),
@@ -604,6 +611,17 @@ module OpenLanes
         return value.to_s if (value.is_a?(String) || value.is_a?(Symbol)) && Adapters.known?(value)
 
         fail_with(path, "adapter: #{value.inspect} is not one of #{Adapters.names.join(", ")}")
+      end
+
+      # A branch name as git would take it written plainly: one word.
+      #
+      # @return [String, nil]
+      def default_branch(settings, path)
+        value = settings["default_branch"]
+        return nil if value.nil?
+        return value if value.is_a?(String) && value.match?(/\A\S+\z/)
+
+        fail_with(path, "default_branch: #{value.inspect} is not a branch name, e.g. main")
       end
 
       # @return [String, nil]

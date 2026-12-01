@@ -28,6 +28,8 @@ jobs: 4                   # how many plans `openlanes run` works on at once
 adapter: codex            # claude (default) | codex | pi | grok | gemini: the coding agent for every agent that names none
 review:
   adapters: [claude, codex, gemini]  # deal the reviewers across these, main one first; default: adapter:
+default_branch: trunk     # the branch plans are created on and pull requests target; omit and it is found from git:
+                          # origin/HEAD, then init.defaultBranch if that branch exists, then the only local branch, then main or master
 redis_url: redis://localhost:6379/0   # the Redis the live run shares
 commands:                 # option defaults for any command, by the name you type it as
   run:
