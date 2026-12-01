@@ -74,7 +74,8 @@ Supersedes, in `decisions-on-web-ui-and-review-labels.md`:
 
 ### M6. Rejections are capped
 
-- `merge.max_rejections` in `.openlanes.yml`, defaulting from M5's table and not asked at `init`. It counts rejections from hansolo and chewie together. A send-back the engine makes itself (a passing review refused while CI is red, red CI or a conflict after a rebase, a setup gap found in verification) counts the same. A person's "changes requested" does not.
+- `merge.max_rejections` in `.openlanes.yml`, defaulting from M5's table and not asked at `init`. It counts rejections from hansolo and chewie together. A review round that rejected counts once, however many reviewers rejected in it and whatever their ledger lines look like: the engine reads it from the round it ran. A send-back the engine makes itself counts the same, once the plan has moved: a passing review refused while CI is red, red CI or a conflict after a rebase, and in verification a missing `coverage:` or `app:` section or a `final.png` that could not be committed or pushed. A passing review refused while CI is still pending is sent back uncounted, and so is a person's "changes requested".
+- At the cap the arbitrator is told each counted rejection, who signed it and why. A `go` that cannot be carried out (`ready-to-merge` refused, as it is while CI is red) blocks the plan for a person, like `no_go`: `blocked.md` says what was ruled, what refused it, what was counted and what to do, down to the `coverage:` section to write.
 - The control room shows "rejected 2 of 2" on the plan.
 - When the cap is reached, the arbitrator rules (M8).
 

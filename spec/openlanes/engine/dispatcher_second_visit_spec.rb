@@ -20,6 +20,8 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :fake_gh, :tree do
   let(:arbitration) { nil }
   let(:reviews) { nil }
   let(:cap) { 2 }
+  let(:ruling) { "no_go" }
+  let(:briefs) { [] }
   # `merge.max_rejections` at +cap+, and an arbitrator whose no_go asks a person.
   let(:capped) do
     File.write(File.join(agents_dir, "arbitrator.md"), File.read(File.join(OpenLanes::Agents::Registry.new.dir, "arbitrator.md")))
@@ -28,9 +30,10 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :fake_gh, :tree do
       github:         OpenLanes::Vcs::GitHub.new,
       max_rejections: -> { cap },
       quality:        -> {},
-      ask:            lambda { |agent, _subject, _brief|
+      ask:            lambda { |agent, _subject, brief|
         asked << agent.name
-        "```ruling\nkind: cap\npr: 7\noutcome: no_go\nreason: The same finding came back.\n```\n"
+        briefs << brief
+        "```ruling\nkind: cap\npr: 7\noutcome: #{ruling}\nreason: The same finding came back.\n```\n"
       })
   end
   let(:limits) { OpenLanes::Engine::Extensions.new(stay: false, auto: false) }
@@ -75,9 +78,9 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :fake_gh, :tree do
   # A run that ends does so on the tick a rejection lands, before the
   # arbitrator is asked. The same dispatcher ticked on, as a staying engine
   # ticks, is still that one process.
-  def run_on
+  def run_on(ticks = 3)
     dispatcher = run
-    3.times do
+    ticks.times do
       dispatcher.tick
       arbitration.join
     end
@@ -88,6 +91,8 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :fake_gh, :tree do
     OpenLanes::Plans::PlanState.for(plan.feature.path).stages.select { it["agent"] == name }.map { it.values_at("status", "verdict") }
   end
 
+  def count = OpenLanes::Arbitration.counter(agents:).call(plan)
+
   def finished = OpenLanes::Plans::PlanState.for(plan.feature.path).finished&.kind
 
   def plan = tree.reload.find(OpenLanes::Plans::Ordinal.parse("001.00"))
@@ -95,7 +100,7 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :fake_gh, :tree do
   before do
     # Touched here, on the example's thread: a `let` first read from an
     # agent's thread waits on the lock the run holds.
-    [calls, notes, signed_at, asked]
+    [calls, notes, signed_at, asked, briefs]
     roster.each { |name, front| File.write(File.join(agents_dir, "#{name}.md"), "---\nname: #{name}\n#{front}\n---\nbody") }
     plans do |t|
       t.plan "001.00", :ready_for_review, "demo", files: { "spec.md" => spec_body, "plan.md" => "# P\n\n## U\n" }, prs: [t.open(7, "[001.00](A) Demo")]
@@ -237,7 +242,6 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :fake_gh, :tree do
     let(:notes) { { "staff-reviewer" => Array.new(8, "great"), "fixer" => Array.new(8) } }
     let(:arbitration) { capped }
     let(:reviews) { OpenLanes::Engine::Reviews.new(agents:, review: OpenLanes::Vcs::Review.new(github: OpenLanes::Vcs::GitHub.new)) }
-    let(:count) { OpenLanes::Arbitration.counter(agents:).call(plan) }
 
     before do
       edit_gh { |gh| gh["prs"]["7"]["checks"] = [{ "name" => "ci", "bucket" => "fail", "state" => "FAIL" }] }
@@ -255,12 +259,96 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :fake_gh, :tree do
       expect([calls, asked, plan.status.key]).to eq([%w[staff-reviewer fixer staff-reviewer], %w[arbitrator], :blocked])
     end
 
+    # The reviewers found nothing, so the arbitrator's own rule points to
+    # `go`, which red CI refuses. Recorded all the same, the ruling restarted
+    # the count and the builders with it: 27 agent starts and 6 rulings in
+    # 60 ticks, and still going.
+    context "when the arbitrator rules go, which red CI refuses" do
+      let(:ruling) { "go" }
+      let(:blocked) { File.read(File.join(plan.feature.path, "blocked.md")) }
+
+      before { run_on(12) }
+
+      it "blocks the plan for a person after the one ruling" do
+        expect([calls, asked, plan.status.key]).to eq([%w[staff-reviewer fixer staff-reviewer], %w[arbitrator], :blocked])
+      end
+
+      it "asks the person one question: what was ruled, what refused it, what was counted" do
+        expect(blocked.scan(/^## B\d/).size).to eq(1)
+        expect(blocked).to include("ruled go", "CI is red", "sent back: #7 CI is red; signed by harness", "a) ")
+      end
+
+      it "tells the arbitrator what each counted send-back was, and who signed it" do
+        expect(briefs.first).to include("rejected 2 of 2", "openlanes: sent back: #7 CI is red; signed by harness")
+      end
+    end
+
+    # A review that finished before CI did is not a rejection of anything:
+    # at a cap of 1 one reviewer start reached the arbitrator.
+    context "when CI is still pending" do
+      let(:cap) { 1 }
+      let(:notes) { { "staff-reviewer" => %w[great great], "fixer" => [nil] } }
+
+      before do
+        edit_gh { |gh| gh["prs"]["7"]["checks"] = [{ "name" => "ci", "bucket" => "pending", "state" => "PENDING" }] }
+        run_on
+      end
+
+      it "sends the plan back uncounted, and asks no arbitrator" do
+        expect([calls.first(3), count, asked]).to eq([%w[staff-reviewer fixer staff-reviewer], 0, []])
+      end
+    end
+
     # Derived from `state.json`, so a new engine counts what the last one sent back.
     it "holds the builder at the cap after a restart, and asks the arbitrator" do
       run
       run
 
       expect([calls, asked]).to eq([%w[staff-reviewer fixer staff-reviewer], %w[arbitrator]])
+    end
+  end
+
+  # A reviewer whose ledger is one line, rewritten on every visit. The count
+  # read the ledger, saw one rejection however many review rounds had run,
+  # and never reached the cap: 25 starts, the arbitrator never asked.
+  describe "a reviewer that rewrites its one ledger line on every visit" do
+    let(:roster) { super().except("security-reviewer") }
+    let(:notes) { { "staff-reviewer" => Array.new(12, "rejected 1/2"), "fixer" => Array.new(12) } }
+    let(:arbitration) { capped }
+
+    def sign(name, subject, round, note)
+      path = File.join(subject.feature.path, "pull-requests.md")
+      return super unless name == "staff-reviewer" && File.read(path).include?("agent: staff-reviewer")
+
+      at = (signed_at << (signed_at.last + 60)).last.strftime("%Y-%m-%d %I:%M:%S %p PDT")
+      File.write(path, File.read(path).sub(/^> \[[^\]]+\] \[ agent: staff-reviewer .*$/, "> [#{at}] [ agent: staff-reviewer   status: Completed, round #{round} (#{note}) ]"))
+    end
+
+    before { run_on }
+
+    it "counts each review round that rejected, and stops at the cap" do
+      expect([calls, asked, plan.status.key]).to eq([%w[staff-reviewer fixer staff-reviewer], %w[arbitrator], :blocked])
+    end
+  end
+
+  # Tidying a ledger is not signing it. Any change to the agent's lines was
+  # taken for a signature, so a reviewer that deleted an old line and signed
+  # nothing had the `rejected 2/2` it left behind read as this round's.
+  describe "a reviewer that deletes an old line and signs nothing" do
+    let(:roster) { super().except("security-reviewer") }
+    let(:notes) { { "staff-reviewer" => ["rejected 1/2", "rejected 2/2", *Array.new(6, :tidy)], "fixer" => Array.new(8) } }
+
+    def sign(name, subject, round, note)
+      return super unless note == :tidy
+
+      path = File.join(subject.feature.path, "pull-requests.md")
+      File.write(path, File.read(path).sub(/^> \[[^\]]+\] \[ agent: staff-reviewer .*\n/, ""))
+    end
+
+    before { run }
+
+    it "fails the round, and sends nothing back on the old verdict" do
+      expect([calls.count("fixer"), rounds_of("staff-reviewer").map(&:last).compact]).to eq([2, ["rejected 1/2", "rejected 2/2"]])
     end
   end
 end

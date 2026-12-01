@@ -42,8 +42,11 @@ module OpenLanes
       # @param round [Integer, nil]
       # @param trigger [String]
       # @param appellant [String, nil] who appealed, for an appeal
+      # @param grounds [String, nil] Markdown for `blocked.md` when the
+      #   ruling blocks the plan: what was counted toward the cap, and what
+      #   a person can do about it
       # @return [Result]
-      def apply(plan:, ruling:, trigger:, round: nil, appellant: nil)
+      def apply(plan:, ruling:, trigger:, round: nil, appellant: nil, grounds: nil)
         pr, astray = own_pull(plan, ruling)
         recorded = Plans::PlanState.for(plan.feature.path)
                                    .rule!(kind: ruling.kind,
@@ -61,9 +64,10 @@ module OpenLanes
         # make shows on GitHub a state the folder never reaches.
         refused = astray || unreachable(plan, to)
         label, refused = labelled(ruling, pr) unless refused
-        to = move(plan, ruling, to, refused)
+        to = :blocked if refused && go_at_cap?(ruling)
+        to = move(plan, to, refused, blocked_md(ruling, refused, grounds))
         mailed = mail(plan, ruling, appellant)
-        comment(pr, ruling, label, refused)
+        comment(pr, ruling, label, refused, to)
         Result.new(ruling: recorded, label:, refused:, to:, mailed:)
       end
 
@@ -133,16 +137,26 @@ module OpenLanes
         end
       end
 
+      # @return [Boolean]
+      def go_at_cap?(ruling) = [ruling.kind, ruling.outcome] == %w[cap go]
+
       # A refused label leaves the plan where it is too: moving it without
       # the label would show a state GitHub does not. ⭕️ carries no label,
       # so a `cap/no_go` blocks whatever GitHub said.
       #
+      # So does a `cap/go` whose label was refused. Left at 🔴 with its
+      # ruling recorded, the plan had its count restarted by a `go` that
+      # changed nothing, and went back to builders who had nothing to fix:
+      # with CI red the label is refused every time, so builders, reviewers
+      # and the arbitrator took turns without end. A person is asked instead.
+      #
+      # @param blocked [String] the `blocked.md` to write on the way to ⭕️
       # @return [Symbol, nil]
-      def move(plan, ruling, to, refused)
+      def move(plan, to, refused, blocked)
         return nil if to.nil? || (refused && to != :blocked)
 
         subject = find(plan) or return nil
-        return (OpenLanes::Arbitration.block(subject, blocked_md(ruling)) ? to : nil) if to == :blocked
+        return (OpenLanes::Arbitration.block(subject, blocked) ? to : nil) if to == :blocked
         return nil unless subject.machine.may?(to)
 
         subject.machine.promote!(to)
@@ -151,20 +165,22 @@ module OpenLanes
         nil
       end
 
+      # One question for a person: what was ruled, what refused it when it
+      # was a `go`, what was counted toward the cap and what can be done.
+      #
+      # @param refused [String, nil] why a `go` could not be carried out
+      # @param grounds [String, nil] see {#apply}
       # @return [String]
-      def blocked_md(ruling)
-        <<~MD
-          # Blocked
-
-          ## B1 The arbitrator ruled no_go at the rejection cap
-
-          #{ruling.headline}
-
-          > #{ruling.reason.gsub("\n", "\n> ")}
-
-          a) Send it back to the builders for one more round. (Recommended)
-          b) Close the pull request and replan.
-        MD
+      def blocked_md(ruling, refused, grounds)
+        go = go_at_cap?(ruling)
+        parts = ["# Blocked",
+                 "## B1 The arbitrator ruled #{ruling.outcome} at the rejection cap#{", and it could not be carried out" if go}",
+                 ruling.headline,
+                 "> #{ruling.reason.gsub("\n", "\n> ")}",
+                 ("The `go` was refused: #{refused}. Nothing changed on the pull request, and the builders were not started again." if go),
+                 grounds&.strip,
+                 "a) Send it back to the builders for one more round. (Recommended)\nb) Close the pull request and replan."]
+        "#{parts.compact.join("\n\n")}\n"
       end
 
       # @return [Array<String>]
@@ -183,12 +199,13 @@ module OpenLanes
       end
 
       # @return [void]
-      def comment(pr, ruling, label, refused) # rubocop:disable Naming/MethodParameterName -- the ruling's own key
+      def comment(pr, ruling, label, refused, to) # rubocop:disable Naming/MethodParameterName -- the ruling's own key
         return unless pr
 
+        stays = to == :blocked ? "The plan is blocked for a person." : "The plan stays where it is."
         body = [ruling.headline, "> #{ruling.reason.gsub("\n", "\n> ")}", struck_line(ruling),
                 ("Label set: `#{label}`." if label),
-                ("Label not set: #{refused}. The plan stays where it is." if refused)].compact.join("\n\n")
+                ("Label not set: #{refused}. #{stays}" if refused)].compact.join("\n\n")
         @github.comment(number: pr, body:)
       end
 
