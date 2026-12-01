@@ -24,4 +24,34 @@ RSpec.describe OpenLanes::Plans::PlanState::Answers, :tree do
     end
     expect(section.blocked_by).to eq("late")
   end
+
+  describe "#open_block" do
+    def sign(time) = document.update { it["signatures"] << { "agent" => "backend-coder", "status" => "Blocked", "at" => time.iso8601 } }
+
+    def start(time) = document.update { it["stages"] << { "agent" => "backend-coder", "status" => "Started", "started_at" => time.iso8601 } }
+
+    it "is the latest Blocked signature while no round has started since" do
+      start(at - 60)
+      sign(at)
+      sign(at + 30)
+      document.update { it["stages"] << { "agent" => "curator", "status" => "pending" } }
+
+      expect(section.open_block).to include("at" => (at + 30).iso8601)
+    end
+
+    # Issue 300: answered, back at work, then blocked again by nobody's
+    # signature. The old one is not the open block's.
+    it "is nil once a round started after that signature" do
+      sign(at)
+      start(at + 3600)
+
+      expect(section.open_block).to be_nil
+    end
+
+    it "is nil for a plan nobody ever signed Blocked" do
+      document.update { it["signatures"] << { "agent" => "planner", "status" => "Completed", "at" => at.iso8601 } }
+
+      expect(section.open_block).to be_nil
+    end
+  end
 end

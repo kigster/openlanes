@@ -70,7 +70,7 @@ module OpenLanes
       def_delegators "section(:risk)", :merge_risk
       def_delegators "section(:memory)", :journal
       def_delegators "section(:holds)", :held, :forget_held!
-      def_delegators "section(:answers)", :blocked_by
+      def_delegators "section(:answers)", :blocked_by, :open_block
       def_delegators "section(:last_known)", :record_last_known, :last_known, :last_known_states
 
       # Record one ruling, written by the engine from the arbitrator's block

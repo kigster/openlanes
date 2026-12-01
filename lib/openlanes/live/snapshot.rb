@@ -475,7 +475,7 @@ module OpenLanes
         return [] if open.empty?
 
         bodies = Plans::BlockedFile.bodies(subject.read("blocked.md").to_s)
-        asker = state.signatures.rfind { it["status"] == "Blocked" }
+        asker = state.open_block
         asked_at = asker&.fetch("at", nil) || iso(File.mtime(File.join(subject.feature.path, "blocked.md")))
         open.map { |q| question(subject, q, bodies.fetch(q.number, ""), asker, asked_at) }
       end

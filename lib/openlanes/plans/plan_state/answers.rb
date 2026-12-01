@@ -36,6 +36,25 @@ module OpenLanes
           blocks.each_with_index.max_by { |(at, _), i| [at, i] }&.first&.last
         end
 
+        # The `Blocked` signature on the block that is open now: the latest
+        # one, while no round has started since. A round that started after
+        # it says that block was answered and the plan went back to work, so
+        # whatever blocks the plan now is a block nobody signed: the
+        # arbitrator's cap ruling, or a `blocked.md` written by hand. Read as
+        # the open block's, the old signature aged a plan blocked today by
+        # weeks, and it was deferred or bombed on its first tick (issue 300).
+        #
+        # Derived from the two records `state.json` already keeps, so nothing
+        # has to remember to write a third when a block opens.
+        #
+        # @return [Hash, nil] the signature; nil when the open block is unsigned
+        def open_block
+          data = read
+          signed = data["signatures"].rfind { it["status"] == "Blocked" } or return nil
+          at = parse_time(signed["at"])
+          signed unless data["stages"].any? { it["started_at"] && parse_time(it["started_at"]) > at }
+        end
+
         private
 
         # @return [Hash] the agent's latest journal round, the one that asked
