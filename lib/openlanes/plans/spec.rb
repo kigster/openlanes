@@ -113,6 +113,16 @@ module OpenLanes
       #   building — a short mechanical task: one agent builds it, then review
       STARTS = %i[research planning building].freeze
 
+      # The key v3.1.0 wrote where this release writes `starts`, in a plan's
+      # spec.md and in the project file alike.
+      LANE_KEY = "lane"
+
+      # Each v3.1.0 lane as where its plans start: `full` skipped nothing,
+      # `plan` skipped research, `quick` skipped research and planning. The
+      # only place the old words are written down; {Config::Legacy} reads
+      # the project file through this same table.
+      STARTS_FOR_LANE = { "full" => "research", "plan" => "planning", "quick" => "building" }.freeze
+
       # How much each phase should think, and what an eval holds it to.
       DEPTHS = %i[fast medium deep].freeze
 
@@ -194,6 +204,22 @@ module OpenLanes
       FENCE = /\A(\s*)(`{3,}|~{3,})/
 
       class << self
+        # @param lane [Object] what a v3.1.0 file holds under {LANE_KEY}
+        # @return [String, nil] where such a plan starts; nil for a lane that never existed
+        def starts_for_lane(lane) = STARTS_FOR_LANE[lane.to_s.strip.downcase]
+
+        # What to say about a lane that never existed. It names the key to
+        # write now: listing `full, plan, quick` sent people back to the
+        # retired one.
+        #
+        # @param lane [Object] the value as the file has it
+        # @param was [String] the old key, dotted when it sits in a section
+        # @param now [String] the key to write instead
+        # @return [String]
+        def not_a_lane(lane, was: LANE_KEY, now: "starts")
+          "#{was}: #{lane.inspect} is not a lane; write #{now}: with one of #{STARTS.join(", ")}"
+        end
+
         # @param subject [#read]
         # @return [OpenLanes::Plans::Spec]
         def for(subject) = parse(subject.read(FILENAME).to_s).with(unit_size: UnitSizes.largest(plan_text(subject)))
@@ -301,7 +327,7 @@ module OpenLanes
         # @return [OpenLanes::Plans::Spec]
         def from(meta)
           problems = []
-          new(starts:     choice(meta, "starts", STARTS, :research, problems),
+          new(starts:     starts(meta, problems),
             frontend: switch(meta, "frontend", problems),
             depth:    choice(meta, "depth", DEPTHS, nil, problems),
             phases:   phases(meta["phases"], problems),
@@ -481,6 +507,20 @@ module OpenLanes
           joined = section.empty? ? "\n#{list}" : "#{section}\n#{list}"
           tail = stop < rest.length ? "\n#{rest[stop..]}" : ""
           "#{body[0...heading_end]}#{joined}#{tail}"
+        end
+
+        # `starts:`, else what a v3.1.0 plan's `lane:` reads as. A plan with
+        # both takes `starts:` and nothing is reported: a run must not stop,
+        # or slow down, on a plan an older openlanes wrote. Reading only
+        # `starts:` sent a `lane: quick` plan through research and planning.
+        #
+        # @return [Symbol]
+        def starts(meta, problems)
+          return choice(meta, "starts", STARTS, :research, problems) if meta.key?("starts") || !meta.key?(LANE_KEY)
+
+          known = starts_for_lane(meta[LANE_KEY])
+          problems << not_a_lane(meta[LANE_KEY]) unless known
+          (known || :research).to_sym
         end
 
         # @return [Symbol, nil]

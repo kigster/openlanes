@@ -21,7 +21,7 @@ module OpenLanes
     # dispatcher, the runner or the publisher.
     module Upkeep
       # The branch pull requests target when the caller names none. A run
-      # names the repository's own (`origin/HEAD`): taken as given, it sent
+      # names the repository's own ({Vcs.default_branch}): taken as given, it sent
       # `branch_head(main)` to a repository on `master` every tick, and
       # GitHub answered 422 each time.
       DEFAULT_BRANCH = "main"

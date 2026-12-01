@@ -92,16 +92,24 @@ module OpenLanes
           raise Error, "#{path}: architecture_decisions: #{e.message}"
         end
 
-        # What an older file's `ci:` and `stack:` said, as far as the closed
-        # lists can hold it, so `--reconfigure` starts from those answers.
+        # The stack fields an older file held that have a closed list now.
+        LEGACY_LISTS = %i[front_end persistence caching logins deployment frameworks].freeze
+
+        # What an older file's `ci:` and `stack:` said, so `--reconfigure`
+        # starts from those answers. A closed list holds the words it knows;
+        # everything else an older file could say goes into `notes`, word for
+        # word: `persistence: PostgreSQL 18` and the CI file's path were
+        # once dropped here without a word under `-y`.
         #
         # @param legacy_ci [Hash, nil]
         # @param stack [Hash, nil]
         # @return [OpenLanes::Setup::ArchitectureDecisions]
         def from_legacy(legacy_ci:, stack:)
-          fields = (stack || {}).slice(:front_end, :persistence, :caching, :logins, :deployment, :frameworks)
-                   .merge(languages: stack&.dig(:language), ci: legacy_ci&.dig(:provider))
-          held = Architecture.new(fields.to_h { |name, value| [name, known(name, value)] })
+          said = (stack || {}).compact
+          fields = said.slice(*LEGACY_LISTS).merge(languages: said[:language], ci: legacy_ci&.dig(:provider))
+          lists = fields.to_h { |name, value| [name, known(name, value)] }
+          notes = [*unlisted(said, lists), ("ci config: #{legacy_ci[:config]}" if legacy_ci&.dig(:config))].compact.join("; ")
+          held = Architecture.new(lists.merge(notes:))
           new(detail: nil, current: held, target: held, migration: nil)
         end
 
@@ -126,9 +134,23 @@ module OpenLanes
           raise Error, "#{path}: architecture_decisions.#{key}: #{word} is not one of #{values.join(", ")}"
         end
 
-        # @return [Array<Symbol>] the words a closed list has, the rest dropped
+        # @param said [Hash{Symbol => Object}] an older file's `stack:`
+        # @param lists [Hash{Symbol => Array<Symbol>}] what the closed lists took of it
+        # @return [Array<String>] `field: value` for every value no list took
+        def unlisted(said, lists)
+          said.filter_map do |field, value|
+            taken = lists.fetch(field == :language ? :languages : field, [])
+            left = Array(value).map(&:to_s).reject { taken.include?(word(it)) }
+            "#{field}: #{left.join(", ")}" unless left.empty?
+          end
+        end
+
+        # @return [Symbol] a value as a closed list would spell it
+        def word(value) = value.to_s.strip.downcase.to_sym
+
+        # @return [Array<Symbol>] the words a closed list has; {#unlisted} keeps the rest
         def known(name, value)
-          Array(value).map { it.to_s.strip.downcase.to_sym } & Architecture.values(name)
+          Array(value).map { word(it) } & Architecture.values(name)
         end
       end
     end

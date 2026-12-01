@@ -62,6 +62,15 @@
         null
       ]
     },
+    "default_branch": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The branch plans are created on and pull requests target; null finds it from git",
+      "default": null,
+      "pattern": "^\\S+$"
+    },
     "redis_url": {
       "type": [
         "string",
@@ -229,7 +238,7 @@
         },
         "config move": {
           "type": "object",
-          "description": "Move the legacy config file to .openlanes/config.yml, with git mv so its history follows",
+          "description": "Move the legacy config file to .openlanes/config.yml, with git mv so its history follows, and rewrite the keys an older openlanes wrote",
           "default": {},
           "additionalProperties": false,
           "properties": {
@@ -243,7 +252,7 @@
             },
             "dry_run": {
               "type": "boolean",
-              "description": "Show the move without making it",
+              "description": "Show the move and what would be rewritten, without making either",
               "default": false
             },
             "quiet": {
