@@ -19,7 +19,7 @@ module OpenLanes
           # @param subjects [Array<OpenLanes::Plans::Subject>] the plans in scope
           # @return [String]
           def call(subjects)
-            empty_scope(subjects) || finished(subjects) || halted || listed(reasons(subjects))
+            (set_aside_reasons.empty? && (empty_scope(subjects) || finished(subjects))) || halted || listed(reasons(subjects))
           end
 
           private
@@ -55,7 +55,16 @@ module OpenLanes
           # plan named only the answers, and the held plan looked forgotten.
           def reasons(subjects)
             waiting_reasons + verifying.map { |plan, note| "#{plan} #{note}" } + start_reasons(subjects) +
-              hold_reasons + unfounded_reasons(subjects)
+              hold_reasons + unfounded_reasons(subjects) + set_aside_reasons
+          end
+
+          # Plans out of scope because working them raised (issue 305), each
+          # with what brings it back. They are not among `subjects`, so
+          # without this a run whose only open plan is unreadable said every
+          # plan was finished.
+          def set_aside_reasons
+            aside = runner.set_aside.entries
+            aside.empty? ? [] : ["set aside: #{aside.join("; ")}"]
           end
 
           # Plans {Candidates} will not start because their state's required

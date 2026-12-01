@@ -70,6 +70,8 @@ module OpenLanes
         # openlanes: the rest of the pass goes on without the plan, which is
         # remembered so `next_dispatchable` does not hand it back. Lost the
         # lock file to another run here (false): the next tick steps around it.
+        # A start that raised (issue 305) is skipped the same way: the plan
+        # is set aside and the pass goes on to the next one.
         #
         # @return [true, false, :skipped]
         def claim_and_start(pair)
@@ -77,7 +79,9 @@ module OpenLanes
             refusals << pair.last.feature.ordinal.to_s
             return :skipped
           end
-          started = @start.start(*pair)
+          agent, subject = pair
+          started = containment.plan(subject, during: "start", agent:) { @start.start(agent, subject) }
+          runner.set_aside.forget(subject.feature.ordinal) if started == true
           started.nil? ? :skipped : started
         end
 
