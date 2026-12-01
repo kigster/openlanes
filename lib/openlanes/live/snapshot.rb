@@ -154,7 +154,20 @@ module OpenLanes
       # @return [Array<Hash>]
       def ours(subjects)
         ordinals = (@board.plans + Array(@claims&.held)).uniq
-        subjects.select { |s| ordinals.include?(s.feature.ordinal.to_s) }.map { |s| plan(s) }
+        subjects.select { |s| ordinals.include?(s.feature.ordinal.to_s) }.filter_map { |s| readable { plan(s) } }
+      end
+
+      # A plan whose `state.json` cannot be read is left off the board, not
+      # drawn from guesses: the snapshot is built inside the engine's tick,
+      # so raising here ended the engine over one file (issue 305). The plan
+      # stays listed in the backlog, and the engine's own line in the log
+      # says why it is set aside and how to bring it back.
+      #
+      # @return [Object, nil] the block's value, nil when the file cannot be read
+      def readable
+        yield
+      rescue Plans::PlanState::Unreadable
+        nil
       end
 
       # @param subject [OpenLanes::Plans::Subject]
@@ -292,11 +305,11 @@ module OpenLanes
       def bombs(subjects)
         aging = Lifecycle::Aging.new(tree: @tree, now: @at)
         subjects.select { it.status.key == :bomb && !foreign?(it.feature.ordinal.to_s) }.map do |s|
-          resume = Plans::PlanState.for(s.feature.path).resume_until
+          resume = readable { Plans::PlanState.for(s.feature.path).resume_until }
           { plan:          s.feature.ordinal.to_s,
             slug:          s.feature.slug,
             blocked_md:    s.read("blocked.md").to_s,
-            blocked_since: iso(aging.started_at(s)),
+            blocked_since: readable { iso(aging.started_at(s)) },
             resume_until:  resume && iso(resume) }
         end
       end
