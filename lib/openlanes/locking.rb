@@ -66,12 +66,22 @@ module OpenLanes
         @mutex.synchronize { @redis_url = url }
       end
 
+      # Bind a checkout's locks to Redis: see {Adapter#bind}.
+      #
+      # @param root [String] anywhere inside the checkout
+      # @return [Outcome]
+      def bind(root) = adapter.bind(root)
+
+      # @param root [String] anywhere inside the checkout
+      # @return [Boolean] see {Adapter#bound?}
+      def bound?(root) = adapter.bound?(root)
+
       # The process-wide adapter, made on first use.
       #
-      # @return [#list, #acquire, #release] see {Adapter}
+      # @return [#bind, #bound?, #list, #acquire, #release] see {Adapter}
       def adapter = @mutex.synchronize { @adapter ||= Distributed.new }
 
-      # @param adapter [#list, #acquire, #release, nil] nil goes back to {Distributed}
+      # @param adapter [#bind, #bound?, #list, #acquire, #release, nil] nil goes back to {Distributed}
       # @return [void]
       def adapter=(adapter)
         @mutex.synchronize { @adapter = adapter }

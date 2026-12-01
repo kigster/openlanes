@@ -14,6 +14,8 @@ classDiagram
   class OpenLanes__Live["OpenLanes::Live"]
   <<module>> OpenLanes__Live
   class OpenLanes__Live__Unavailable["OpenLanes::Live::Unavailable"]
+  class OpenLanes__Locking["OpenLanes::Locking"]
+  <<module>> OpenLanes__Locking
   class OpenLanes__Project["OpenLanes::Project"]
   <<module>> OpenLanes__Project
   class OpenLanes__Setup["OpenLanes::Setup"]
@@ -95,6 +97,7 @@ classDiagram
   OpenLanes__Setup__Machine ..> OpenLanes__Error : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Live : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Live__Unavailable : uses
+  OpenLanes__Setup__Machine ..> OpenLanes__Locking : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Setup__Check : uses
   OpenLanes__Setup__ProjectForm ..> OpenLanes__Setup__ProjectForm__Validator : uses
   OpenLanes__Setup__ProjectForm__Answers ..> OpenLanes__Setup__Architecture : uses

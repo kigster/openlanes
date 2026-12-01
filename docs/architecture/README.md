@@ -64,7 +64,7 @@ classDiagram
   OpenLanes__Arbitration ..> OpenLanes__Agents : 3
   OpenLanes__Arbitration ..> OpenLanes__Plans : 12
   OpenLanes__Arbitration ..> OpenLanes__Vcs : 2
-  OpenLanes__CLI ..> OpenLanes : 31
+  OpenLanes__CLI ..> OpenLanes : 32
   OpenLanes__CLI ..> OpenLanes__Adapters : 3
   OpenLanes__CLI ..> OpenLanes__Agents : 13
   OpenLanes__CLI ..> OpenLanes__Apps : 5
@@ -78,6 +78,7 @@ classDiagram
   OpenLanes__CLI ..> OpenLanes__Lifecycle : 7
   OpenLanes__CLI ..> OpenLanes__Linear : 5
   OpenLanes__CLI ..> OpenLanes__Live : 15
+  OpenLanes__CLI ..> OpenLanes__Locking : 1
   OpenLanes__CLI ..> OpenLanes__Log : 7
   OpenLanes__CLI ..> OpenLanes__Memory : 14
   OpenLanes__CLI ..> OpenLanes__Plans : 29
@@ -190,6 +191,7 @@ classDiagram
   OpenLanes__Setup ..> OpenLanes__Adapters : 2
   OpenLanes__Setup ..> OpenLanes__Config : 4
   OpenLanes__Setup ..> OpenLanes__Live : 2
+  OpenLanes__Setup ..> OpenLanes__Locking : 1
   OpenLanes__Setup ..> OpenLanes__UI : 2
   OpenLanes__Skills ..> OpenLanes : 1
   OpenLanes__Slack ..> OpenLanes : 8
