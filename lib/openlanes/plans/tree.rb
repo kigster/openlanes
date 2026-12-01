@@ -148,11 +148,34 @@ module OpenLanes
       # read to find that out: the run asks this on every tick, and an
       # archive only grows.
       #
+      # A folder in `deferred/` whose number a top level folder also wears is
+      # left out ({#shadowed}). Listed, the board showed two cards with one
+      # id, and an answer typed into either went to the top level twin.
+      #
       # @return [Array<OpenLanes::Plans::Subject>] top level first, each by number
       def answerable
-        @answerable ||= subjects.reject { inactive?(it.feature) } +
-                        plans_in(File.join(dir, DEFERRED)).filter_map { Feature.parse(it) }.sort.map { Subject.new(it) }
+        @answerable ||= begin
+          top = subjects.reject { inactive?(it.feature) }
+          top + (deferred - shadowed)
+        end
       end
+
+      # @return [Array<OpenLanes::Plans::Subject>] the plans in `deferred/`
+      #   that {#answerable} leaves out, a top level folder having their number
+      def shadowed
+        @shadowed ||= begin
+          taken = subjects.reject { inactive?(it.feature) }.map { it.feature.ordinal }
+          deferred.select { taken.include?(it.feature.ordinal) }
+        end
+      end
+
+      # Whether a plan was set aside: found by {#locate}, and in `deferred/`.
+      # What a caller asks before doing to a plan what only a working plan
+      # takes.
+      #
+      # @param subject [OpenLanes::Plans::Subject]
+      # @return [Boolean]
+      def set_aside?(subject) = File.dirname(subject.feature.path) == File.join(dir, DEFERRED)
 
       # {#find}, looking in `deferred/` too: for a caller that has an answer
       # to deliver, wherever the plan it belongs to was filed.
@@ -182,7 +205,7 @@ module OpenLanes
       #
       # @return [self]
       def reload
-        @features = @subjects = @skipped = @husks = @dependencies = @answerable = nil
+        @features = @subjects = @skipped = @husks = @dependencies = @answerable = @deferred = @shadowed = nil
         @everything&.reload
         self
       end
@@ -199,9 +222,14 @@ module OpenLanes
       # @return [Array<String>] absolute paths of every plan-shaped subdirectory, husks left out
       def directories = folders.reject { Husk.husk?(it) }
 
-      # @param parent [String] `.plans`, or one of its subfolders
-      # @return [Array<String>] the plan-shaped subdirectories of +parent+ alone, husks left out
-      def plans_in(parent) = children(parent).reject { Husk.husk?(it) }
+      # Read on its own, not through {#everything}: the run asks on every
+      # tick, and the archive beside it only grows.
+      #
+      # @return [Array<OpenLanes::Plans::Subject>] the plans in `deferred/`, by number, husks left out
+      def deferred
+        @deferred ||= children(File.join(dir, DEFERRED)).reject { Husk.husk?(it) }
+                                                        .filter_map { Feature.parse(it) }.sort.map { Subject.new(it) }
+      end
 
       # @return [Array<String>] absolute paths of every subdirectory this tree reads
       def folders

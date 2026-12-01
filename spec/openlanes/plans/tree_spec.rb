@@ -54,6 +54,26 @@ RSpec.describe OpenLanes::Plans::Tree, :tree do
       end
     end
 
+    # Two cards with one id on the board, and the answer went to the top
+    # level twin whichever card it was typed into.
+    it "leaves a deferred folder out when a top level folder has its number, and names it" do
+      plans { |t| t.plan "003.00", :blocked, "reused", files: { "blocked.md" => "## B1 Which?\n" } }
+
+      aggregate_failures do
+        expect(tree.answerable.map { it.feature.slug }).to eq(%w[first open-one reused])
+        expect(tree.locate("003.00").feature.slug).to eq("reused")
+        expect(tree.shadowed.map { it.feature.slug }).to eq(%w[later])
+      end
+    end
+
+    it "shadows nothing while every number is worn once" do
+      expect(tree.shadowed).to be_empty
+    end
+
+    it "tells a plan set aside in deferred/ from one at the top level" do
+      expect(%w[001.00 003.00].map { tree.set_aside?(tree.locate(it)) }).to eq([false, true])
+    end
+
     it "sees a folder moved into deferred/ after a reload" do
       FileUtils.mkdir_p(File.join(plans_root, "deferred"))
       tree.answerable

@@ -321,7 +321,25 @@ module OpenLanes
       #
       # @return [Array<OpenLanes::Plans::Subject>]
       def blocked
+        note_shadowed
         tree.answerable.select { |s| in_scope?(s) && (Dispatcher::BLOCKED.include?(s.status.key) || Lifecycle.aged_out?(s)) }
+      end
+
+      # Said once per folder, not on every tick: a plan in `deferred/` whose
+      # number a top level folder also wears is not shown as waiting, and a
+      # person looking for its questions is owed the reason.
+      #
+      # @return [void]
+      def note_shadowed
+        @shadowed ||= []
+        tree.shadowed.each do |subject|
+          next if @shadowed.include?(subject.feature.dirname)
+
+          @shadowed << subject.feature.dirname
+          UI.log("deferred/#{subject.feature.dirname} is not shown as waiting: a top level folder has its number",
+            level: :warn,
+            plan:  subject.feature.ordinal.to_s)
+        end
       end
 
       # Age the blocked plans in scope (plan 009): bomb the ones others wait

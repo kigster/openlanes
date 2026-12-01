@@ -182,6 +182,18 @@ RSpec.describe OpenLanes::Engine::Runner, :tree do
           expect(runner.blocked.map { it.feature.ordinal.to_s }).to eq(["000.00"])
         end
 
+        it "leaves it out, with one line, while a top level folder has its number" do
+          allow(OpenLanes::UI).to receive(:log)
+          plans { |t| t.plan "000.00", :new, "twin", files: { "spec.md" => spec_body } }
+          tree.reload
+          2.times { runner.blocked }
+
+          aggregate_failures do
+            expect(runner.blocked).to be_empty
+            expect(OpenLanes::UI).to have_received(:log).with(%r{\Adeferred/000\.00.* is not shown as waiting}, level: :warn, plan: "000.00").once
+          end
+        end
+
         it "leaves it out of a run scoped to other plans" do
           scoped = described_class.new(tree:, executor:, isolation: :shared, plans: [ordinal("001.00")])
           expect(scoped.blocked).to be_empty
