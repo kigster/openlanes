@@ -13,7 +13,7 @@ module OpenLanes
         def initialize(desk, options, start:)
           @desk = desk
           @start = start
-          @conversions = Conversions.new(converter: options.converter, runner: desk.runner, find: desk.method(:fresh_by))
+          @conversions = Conversions.new(converter: options.converter, runner: desk.runner, find: desk.method(:asked_by))
           @stranded = Recovery::Stranded.new(runner: desk.runner,
             state: desk.state_file,
             records: desk.records,
