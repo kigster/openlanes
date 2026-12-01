@@ -189,7 +189,7 @@ module OpenLanes
           labelled = @review.call(pr: pull.url || number, label: Plans::ReviewLabel::REJECTED)
           # Asked before the move: the rename leaves +plan+'s path behind.
           unready = unready_siblings(plan, number)
-          result = send_back(plan, pull, body, labelled, setup:)
+          result = send_back(plan, pull, body, labelled, setup: (round if setup && why), why:)
           unready ? result.with(note: "#{result.note}; #{unready}") : result
         end
 
@@ -538,20 +538,30 @@ module OpenLanes
         end
 
         # A rejection verifier did not sign (the app, CI, the coverage gate)
-        # still counts against the cap. So does a setup send-back, signed
-        # "sent back" because no defect was found: uncounted, the same gap
-        # sent the plan to the builders and back for as long as it stood.
+        # still counts against the cap. A setup send-back counts too, but
+        # is signed in {#send_back}, once the plan has moved.
         #
         # @return [void]
         def sign_for_verifier(plan, round, why, setup: false)
-          first = why.lines.first.to_s.strip.delete("()")
-          note = setup ? OpenLanes::Arbitration::Counter.sent_back(first) : "rejected: #{first.sub(/[.:]\z/, "")}; signed by harness"
-          Plans::PlanState.for(plan.feature.path).sign!(agent: AGENT, round: round.number, status: "Completed", note:)
+          return if setup
+
+          Plans::PlanState.for(plan.feature.path)
+                          .sign!(agent: AGENT, round: round.number, status: "Completed", note: "rejected: #{headline(why).sub(/[.:]\z/, "")}; signed by harness")
         end
 
+        # @return [String] the first line of a reason, as a signature carries it
+        def headline(why) = why.lines.first.to_s.strip.delete("()")
+
+        # A setup send-back is signed "sent back", because no defect was
+        # found, and only after the move: uncounted, the same gap sent the
+        # plan to the builders and back for as long as it stood, and signed
+        # before the move, a plan that stayed put was counted all the same.
+        #
+        # @param setup [Round, nil] the round a setup send-back ends
+        # @param why [String, nil] what the setup lacks
         # @return [Result]
-        def send_back(plan, pull, body, labelled, setup: false, to: :rejected)
-          count = rejections(plan)
+        def send_back(plan, pull, body, labelled, setup: nil, why: nil, to: :rejected)
+          count = rejections(plan) + (setup ? 1 : 0)
           max = @max.respond_to?(:call) ? @max.call : @max
           tally = "#{setup ? "sent back for setup" : "rejected"} #{count} of #{max}"
           @arbitration.call(plan:, count:, max:) if count >= max
@@ -562,6 +572,7 @@ module OpenLanes
             kind: :rejected,
             comments: [{ author: AGENT, url: pull.url.to_s, body: }],
             to:))
+          OpenLanes::Arbitration.send_back!(plan, agent: AGENT, round: setup.number, why: headline(why)) if setup && moved
           label = if labelled.nil? then "labels left as #{Agents::Names::STAFF_REVIEWER} set them"
                   elsif labelled.refused? then "#{Plans::ReviewLabel::REJECTED} refused: #{labelled.reason}"
                   else Plans::ReviewLabel::REJECTED.name
