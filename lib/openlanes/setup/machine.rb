@@ -148,27 +148,10 @@ module OpenLanes
         Check.new(name: "redis", ok: false, detail: "#{shown} does not answer", fix:)
       end
 
-      # Where this project's alock locks live (issue 296). {#call} has
-      # already moved them to Redis if it could, and the ✓ says so when it
-      # did: the locks that move discarded were named on STDERR as they
-      # went. A ✗ gives the fix for what is actually wrong: a marker that
-      # cannot be read is not mended by running setup again.
-      #
-      # @return [Check, nil] nil outside a project
+      # @return [Check, nil] nil outside a project; see {LockCheck}
       def lock_check
-        return unless @root
-
-        fault = @locks.fault(@root)
-        return Check.new(name: "locks", ok: true, detail: moved || "this checkout's alock locks live in Redis", fix: nil) unless fault
-
-        Check.new(name: "locks",
-          ok: false,
-          detail: [fault.message, (@bound.message if @bound&.failed?)].compact.join(": "),
-          fix: fault.mend || "openlanes setup, once Redis answers")
+        LockCheck.new(root: @root, locks: @locks, bound: @bound, reachable: -> { @ping.call(redis_url) }).call if @root
       end
-
-      # @return [String, nil] what {#call} moved, in its own words
-      def moved = @bound&.message.to_s.then { it unless it.empty? }
 
       # The project's settings when there is a project, else none: setup runs
       # from anywhere, and a broken `.openlanes/config.yml` is a question for the

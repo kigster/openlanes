@@ -82,6 +82,15 @@ RSpec.describe OpenLanes::Setup::Machine do
       end
     end
 
+    # `setup -n` with Redis up was told to wait for Redis.
+    context "when a dry run leaves them in the file store, Redis answering" do
+      let(:fault) { OpenLanes::Locking::Fault.new(message: "this checkout's alock locks live in the file store") }
+
+      it "says the real run moves them" do
+        expect(machine.call(dry_run: true).checks.last).to have_attributes(ok?: false, detail: fault.message, fix: /\Aopenlanes setup without -n, which moves/)
+      end
+    end
+
     # Redis answering, and the fix still read "openlanes setup, once Redis answers".
     context "when the marker cannot be read" do
       let(:moved) { OpenLanes::Locking::Outcome.new(status: :mismatch, message: "cannot read /p/.git/agent-locks/backend: Permission denied; fix its permissions or delete it") }
