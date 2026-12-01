@@ -57,11 +57,19 @@ Gem::Specification.new do |spec|
     # web/dist is the built page the API server serves; board.json is what
     # `openlanes web --demo` replays.
     # Source maps stay out: they double the page's size for nobody who installs it.
-    globbed = Dir.glob(["*.gemspec", "lib/**/*.rb", "agents/*.md", "agents/shared/*.md", "schemas/*.json",
-                        "evals/cases/**/*", "skills/**/*",
+    # All of lib/, not only its Ruby: code reads the files that sit beside it
+    # (setup/templates/*.erb), and a `*.rb` glob left those out of the gem, so
+    # `ol init` crashed once installed while the checkout's suite stayed green.
+    globbed = Dir.glob(["*.gemspec", "lib/**/*", "agents/*.md", "agents/shared/*.md", "schemas/*.json",
+                        "skills/**/*",
                         "exe/*", "libexec/*", "web/dist/**/*", "web/src/api/fixtures/board.json",
                         "Brewfile", "docs/slack-app-manifest.yml",
                         "bin/ol-tee"])
+    # Dotfiles too, for the eval cases only: a recorded repo keeps its
+    # .openlanes.yml, and a glob that skipped it shipped a recording the
+    # installed gem scored FAIL where the checkout scored PASS. A plain glob
+    # everywhere else, so no editor's or Finder's droppings ride along.
+    globbed += Dir.glob("evals/cases/**/*", File::FNM_DOTMATCH).reject { |f| File.basename(f) == ".DS_Store" }
     globbed.select { |f| File.file?(f) && !f.end_with?(".map") }
   end
 

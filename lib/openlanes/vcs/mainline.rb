@@ -25,10 +25,10 @@ module OpenLanes
 
       # @param root [String] repository root
       # @param branch [String, nil] the branch the command must run on; nil
-      #   reads it from `origin/HEAD`, and falls back to `main`
+      #   is the repository's default, as {DefaultBranch} finds it
       def initialize(root:, branch: nil)
         @root = root
-        @branch = branch || default_branch
+        @branch = branch || DefaultBranch.resolve(root)
       end
 
       # @return [Boolean] whether {#root} is inside a git checkout at all
@@ -92,9 +92,6 @@ module OpenLanes
         note = "git pull --ff-only failed: #{err}"
         err.match?(DIRTY) ? "#{note}\ncommit the spec.md edits from the last link first, then run it again" : note
       end
-
-      # @return [String] what `origin/HEAD` points at, `main` when unset
-      def default_branch = git("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")&.delete_prefix("origin/") || "main"
 
       # @return [String, nil] stripped STDOUT, nil when git failed
       def git(*)

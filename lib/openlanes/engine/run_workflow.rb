@@ -587,7 +587,8 @@ module OpenLanes
       end
 
       # The branch pull requests target, merges land on and upkeep compares
-      # against: the repository's own, from `origin/HEAD`, read once per run.
+      # against: the repository's own, as {Vcs.default_branch} finds it, read
+      # once per run.
       #
       # @return [String]
       def default_branch = @default_branch ||= Vcs.default_branch(@root)

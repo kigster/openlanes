@@ -45,6 +45,40 @@ RSpec.describe OpenLanes::CLI::ConfigFile::Move do
     expect([out, File.read(target), File.exist?(legacy)]).to eq(["moved #{legacy} -> #{target}\n", "jobs: 2\n", false])
   end
 
+  # `.openlanes.yml` as v3.1.0's `init -y` wrote it: see config/legacy_spec.rb.
+  # Every command refused this file, this one included, so nothing could
+  # move a project off it.
+  context "with a file v3.1.0's init wrote" do
+    let(:written) { File.read(File.expand_path("../../../fixtures/legacy_config/v3.1.0-init-defaults.yml", __dir__)) }
+
+    before { File.write(legacy, written) }
+
+    it "previews the move and the rewrite under --dry-run and changes nothing" do
+      out, _err, status = run(dry_run: true)
+      expect([out, status, File.read(legacy), File.exist?(target)])
+        .to eq(["would move #{legacy} -> #{target}\nwould rewrite lane: full as starts: research in #{target}\n", 0, written, false])
+    end
+
+    it "moves the file and reports what it rewrote" do
+      out, _err, status = run
+      expect([out, status, File.read(target), File.exist?(legacy)])
+        .to eq(["moved #{legacy} -> #{target}\nrewrote lane: full as starts: research in #{target}\n", 0,
+                "project: l1\nstarts: research\n", false])
+    end
+
+    it "leaves a project the next command enters" do
+      run
+      OpenLanes::Project.reset_notices!
+      expect { OpenLanes::CLI::Base.check_config!(OpenLanes::Config.load(root)) }.not_to output.to_stderr
+    end
+  end
+
+  it "moves a file the current schema refuses, which only a person can then fix" do
+    File.write(legacy, "no_such_key: 1\n")
+    out, _err, status = run
+    expect([out, status, File.read(target)]).to eq(["moved #{legacy} -> #{target}\n", 0, "no_such_key: 1\n"])
+  end
+
   it "says there is nothing to move in a project without the legacy file" do
     FileUtils.mkdir_p(File.join(root, ".git"))
     _out, err, status = run

@@ -109,6 +109,7 @@ classDiagram
   OpenLanes__Lifecycle__Allocator ..> OpenLanes__Lifecycle__Allocator__Refused : uses
   OpenLanes__Lifecycle__Allocator ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Lifecycle__Allocator ..> OpenLanes__Project : uses
+  OpenLanes__Lifecycle__Allocator ..> OpenLanes__Vcs : uses
   OpenLanes__Lifecycle__Allocator__Refused --|> OpenLanes__Error : inherits
   OpenLanes__Lifecycle__Brief ..> OpenLanes : uses
   OpenLanes__Lifecycle__Brief ..> OpenLanes__Adapters : uses

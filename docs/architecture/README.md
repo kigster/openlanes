@@ -89,9 +89,9 @@ classDiagram
   OpenLanes__CLI ..> OpenLanes__Supervision : 10
   OpenLanes__CLI ..> OpenLanes__UI : 22
   OpenLanes__CLI ..> OpenLanes__Uml : 2
-  OpenLanes__CLI ..> OpenLanes__Vcs : 7
+  OpenLanes__CLI ..> OpenLanes__Vcs : 8
   OpenLanes__CLI ..> OpenLanes__Web : 16
-  OpenLanes__Config ..> OpenLanes : 4
+  OpenLanes__Config ..> OpenLanes : 6
   OpenLanes__Config ..> OpenLanes__Adapters : 1
   OpenLanes__Config ..> OpenLanes__Agents : 2
   OpenLanes__Config ..> OpenLanes__Apps : 1
@@ -99,7 +99,7 @@ classDiagram
   OpenLanes__Config ..> OpenLanes__Coverage : 1
   OpenLanes__Config ..> OpenLanes__Live : 1
   OpenLanes__Config ..> OpenLanes__Memory : 1
-  OpenLanes__Config ..> OpenLanes__Plans : 1
+  OpenLanes__Config ..> OpenLanes__Plans : 2
   OpenLanes__Config ..> OpenLanes__Setup : 1
   OpenLanes__Coverage ..> OpenLanes : 5
   OpenLanes__Coverage ..> OpenLanes__Config : 1
@@ -153,7 +153,7 @@ classDiagram
   OpenLanes__Lifecycle ..> OpenLanes__Execution : 3
   OpenLanes__Lifecycle ..> OpenLanes__Plans : 37
   OpenLanes__Lifecycle ..> OpenLanes__UI : 8
-  OpenLanes__Lifecycle ..> OpenLanes__Vcs : 3
+  OpenLanes__Lifecycle ..> OpenLanes__Vcs : 4
   OpenLanes__Linear ..> OpenLanes : 6
   OpenLanes__Linear ..> OpenLanes__Plans : 1
   OpenLanes__Live ..> OpenLanes : 21
@@ -190,10 +190,11 @@ classDiagram
   OpenLanes__Presentation ..> OpenLanes__UI : 3
   OpenLanes__Setup ..> OpenLanes : 6
   OpenLanes__Setup ..> OpenLanes__Adapters : 2
-  OpenLanes__Setup ..> OpenLanes__Config : 4
+  OpenLanes__Setup ..> OpenLanes__Config : 5
   OpenLanes__Setup ..> OpenLanes__Live : 2
   OpenLanes__Setup ..> OpenLanes__Locking : 1
   OpenLanes__Setup ..> OpenLanes__UI : 2
+  OpenLanes__Setup ..> OpenLanes__Vcs : 1
   OpenLanes__Skills ..> OpenLanes : 1
   OpenLanes__Slack ..> OpenLanes : 8
   OpenLanes__Slack ..> OpenLanes__Config : 2
@@ -206,7 +207,8 @@ classDiagram
   OpenLanes__Supervision ..> OpenLanes__Log : 2
   OpenLanes__Supervision ..> OpenLanes__Web : 2
   OpenLanes__UI ..> OpenLanes__Log : 1
-  OpenLanes__Vcs ..> OpenLanes : 7
+  OpenLanes__Vcs ..> OpenLanes : 9
+  OpenLanes__Vcs ..> OpenLanes__Config : 1
   OpenLanes__Vcs ..> OpenLanes__Container : 4
   OpenLanes__Vcs ..> OpenLanes__Events : 1
   OpenLanes__Vcs ..> OpenLanes__Execution : 1
@@ -217,7 +219,7 @@ classDiagram
   OpenLanes__Web ..> OpenLanes__Adapters : 1
   OpenLanes__Web ..> OpenLanes__Agents : 2
   OpenLanes__Web ..> OpenLanes__Apps : 3
-  OpenLanes__Web ..> OpenLanes__Config : 3
+  OpenLanes__Web ..> OpenLanes__Config : 4
   OpenLanes__Web ..> OpenLanes__Container : 2
   OpenLanes__Web ..> OpenLanes__Engine : 1
   OpenLanes__Web ..> OpenLanes__Execution : 1
@@ -226,7 +228,7 @@ classDiagram
   OpenLanes__Web ..> OpenLanes__Log : 1
   OpenLanes__Web ..> OpenLanes__Plans : 17
   OpenLanes__Web ..> OpenLanes__UI : 2
-  OpenLanes__Web ..> OpenLanes__Vcs : 2
+  OpenLanes__Web ..> OpenLanes__Vcs : 4
 ```
 
 - [OpenLanes](openlanes.md)

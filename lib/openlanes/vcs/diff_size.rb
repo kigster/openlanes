@@ -17,7 +17,7 @@ module OpenLanes
       # @return [Integer, nil] nil when git cannot say, and then nothing is
       #   decided on size
       def lines(root, base: nil)
-        base ||= "#{Refresh::REMOTE}/#{Refresh.default_branch(root)}"
+        base ||= "#{Refresh::REMOTE}/#{DefaultBranch.resolve(root)}"
         out, status = Open3.capture2("git", "-C", root, "diff", "--shortstat", "#{base}...HEAD", err: File::NULL)
         return nil unless status.success?
 
