@@ -134,6 +134,35 @@ RSpec.describe OpenLanes::Vcs::Mainline do
     expect(described_class.new(root: repo).branch).to eq("main")
   end
 
+  # Issue 307: with no origin there is no origin/HEAD, and `main` was
+  # assumed, so a checkout on its only branch was warned it was off it.
+  context "when the repository is on master and has no origin" do
+    before { git(repo, "branch", "-m", "main", "master") }
+
+    it "takes master as the mainline, and warns of nothing" do
+      mainline = described_class.new(root: repo)
+
+      aggregate_failures do
+        expect(mainline.branch).to eq("master")
+        expect(mainline).to be_mainline
+        expect(mainline.warnings).to be_empty
+      end
+    end
+
+    it "warns on a feature branch, naming master" do
+      git(repo, "checkout", "-q", "-b", "kig/side")
+
+      expect(described_class.new(root: repo).warnings).to contain_exactly(a_string_including("on branch kig/side, not master"))
+    end
+
+    it "takes default_branch: from the project's file" do
+      FileUtils.mkdir_p(File.dirname(OpenLanes::Project.config_path(repo)))
+      File.write(OpenLanes::Project.config_path(repo), "default_branch: release\n")
+
+      expect(described_class.new(root: repo).branch).to eq("release")
+    end
+  end
+
   it "is reached through the Vcs facade" do
     expect(OpenLanes::Vcs.mainline(root: repo)).to be_a(described_class)
   end

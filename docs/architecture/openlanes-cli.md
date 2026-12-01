@@ -293,6 +293,7 @@ classDiagram
   OpenLanes__CLI__Init ..> OpenLanes__Setup__ProjectForm__Terminal : uses
   OpenLanes__CLI__Init ..> OpenLanes__Setup__StackDocument : uses
   OpenLanes__CLI__Init ..> OpenLanes__UI : uses
+  OpenLanes__CLI__Init ..> OpenLanes__Vcs : uses
   OpenLanes__CLI__Linear__Import --|> OpenLanes__CLI__Linear__Team : inherits
   OpenLanes__CLI__Linear__Import ..> OpenLanes__Error : uses
   OpenLanes__CLI__Linear__Import ..> OpenLanes__Linear : uses

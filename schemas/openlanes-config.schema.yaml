@@ -51,6 +51,14 @@ properties:
     - grok
     - gemini
     -
+  default_branch:
+    type:
+    - string
+    - 'null'
+    description: The branch plans are created on and pull requests target; null finds
+      it from git
+    default:
+    pattern: "^\\S+$"
   redis_url:
     type:
     - string

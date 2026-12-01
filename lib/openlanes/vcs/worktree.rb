@@ -221,7 +221,7 @@ module OpenLanes
       def warm(path)
         return nil unless @warmup
 
-        @warmup.call(path, base: "#{Refresh::REMOTE}/#{Refresh.default_branch(root)}").tap do |result|
+        @warmup.call(path, base: "#{Refresh::REMOTE}/#{DefaultBranch.resolve(root)}").tap do |result|
           result.failures.each do |kind, why|
             UI.log("worktree: could not warm #{kind} dependencies: #{why}; its agent installs them itself", level: :warn)
           end
@@ -304,7 +304,7 @@ module OpenLanes
       # @param held [#call, nil] path -> who holds a lock in it, or nil
       # @param dry_run [Boolean] check everything, remove nothing
       # @return [Retirement]
-      def retire(path, merge_commit:, base:, default_branch: Refresh.default_branch(root), held: nil, dry_run: false)
+      def retire(path, merge_commit:, base:, default_branch: DefaultBranch.resolve(root), held: nil, dry_run: false)
         branch = branch_of(path)
         sha = `git -C #{path.shellescape} rev-parse HEAD 2>/dev/null`.strip
         refusal = retire_refusal(path, sha, merge_commit, base, default_branch, held)

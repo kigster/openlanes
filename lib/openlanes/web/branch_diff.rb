@@ -44,7 +44,7 @@ module OpenLanes
       end
 
       # @return [String] the branch diffed against
-      def base = @base ||= Vcs::Refresh.default_branch(@root) || "main"
+      def base = @base ||= Vcs.default_branch(@root)
 
       private
 

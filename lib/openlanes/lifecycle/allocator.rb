@@ -24,7 +24,7 @@ module OpenLanes
     #   the number they both just saw was free.
     #
     # Decided 2026-10-20, on top of that: the primary checkout must also be on
-    # the default branch (origin's HEAD, else `main`). A plan minted on a
+    # the default branch, as {Vcs.default_branch} finds it. A plan minted on a
     # feature branch there is a plan `main` does not know about until that
     # branch merges, which is the same split by another road. The rule covers
     # new folders, their opening `spec.md` and `depends_on:`; every other file
@@ -44,9 +44,6 @@ module OpenLanes
       # else's forks; their numbers were never handed out here.
       REFS = %w[refs/heads refs/remotes/origin].freeze
 
-      # The branch plans are minted on when origin names no default.
-      DEFAULT_BRANCH = "main"
-
       # Raised when a plan would be minted in a linked worktree, or in the
       # primary checkout off its default branch.
       class Refused < OpenLanes::Error; end
@@ -64,7 +61,7 @@ module OpenLanes
       # @!attribute [r] branch
       #   @return [String, nil] the checked-out branch; nil on a detached HEAD
       # @!attribute [r] default_branch
-      #   @return [String] origin's HEAD, else {DEFAULT_BRANCH}
+      #   @return [String] the branch plans are minted on, from {Vcs.default_branch}
       Repository = Data.define(:git_dir, :common_dir, :toplevel, :plans, :branch, :default_branch) do
         # A linked worktree has a git directory of its own under the common
         # one; the primary checkout's git directory is the common one.
@@ -176,17 +173,7 @@ module OpenLanes
           toplevel:,
           plans: relative_plans(base, toplevel),
           branch: git(toplevel, "symbolic-ref", "--short", "-q", "HEAD")&.chomp,
-          default_branch: default_branch(toplevel))
-      end
-
-      # origin's HEAD names the default branch where a clone recorded it; a
-      # repository with no origin, or one never told, falls back to `main`.
-      #
-      # @param toplevel [String]
-      # @return [String]
-      def default_branch(toplevel)
-        head = git(toplevel, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD")&.chomp
-        head.to_s.empty? ? DEFAULT_BRANCH : head.delete_prefix("origin/")
+          default_branch: Vcs.default_branch(toplevel))
       end
 
       # git answers with resolved paths (`/private/var` on macOS) while +dir+

@@ -204,4 +204,35 @@ RSpec.describe OpenLanes::Lifecycle::Allocator, :tree do
       end
     end
   end
+
+  # Issue 307: stock git without `init.defaultBranch` still makes `master`,
+  # and a repository with no origin has no `origin/HEAD` to read. The
+  # constant `main` refused every plan there.
+  context "when the repository is on master and has no origin" do
+    before { repo_git("branch", "-m", "main", "master") }
+
+    it "takes the only local branch as the default, and creates the plan" do
+      aggregate_failures do
+        expect(allocator.repository.default_branch).to eq("master")
+        expect(allocator.refusal).to be_nil
+        expect(created).to start_with("002.00")
+      end
+    end
+
+    it "still refuses on a feature branch, naming master" do
+      repo_git("checkout", "-q", "-b", "kig/side")
+
+      expect(allocator.refusal).to eq(
+        "plans are created only on master in the primary checkout; #{File.realpath(repo_root)} is on kig/side"
+      )
+    end
+
+    it "creates the first plan before the first commit, on the unborn branch" do
+      fresh = File.join(scratch, "fresh")
+      FileUtils.mkdir_p(fresh)
+      system("git", "-C", fresh, "init", "-q", "-b", "master", out: File::NULL, err: File::NULL)
+
+      expect(described_class.new(dir: File.join(fresh, ".plans")).refusal).to be_nil
+    end
+  end
 end
