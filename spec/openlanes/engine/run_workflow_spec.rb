@@ -122,6 +122,46 @@ RSpec.describe OpenLanes::Engine::RunWorkflow, :tree do
 
       expect(register).not_to have_received(:bind)
     end
+
+    # "to R / edis": the box cut the line by width, inside a word.
+    context "when the checkout was moved" do
+      let(:bound) { outcome(:done, "moved this checkout's alock locks from the file store to Redis, discarding 12 file-store locks") }
+
+      it "wraps the Locks line of the startup box between words" do
+        allow(OpenLanes::UI).to receive(:box_room).and_return(40)
+        boxed = nil
+        allow(OpenLanes::UI).to receive(:box) { |_, text| boxed = text }
+        run = workflow(dry_run: false)
+        run.send(:lockable, live)
+        run.send(:startup_box)
+
+        expect(boxed.lines.map { it.delete_prefix("Locks:").strip })
+          .to eq(["moved this checkout's alock locks", "from the file store to Redis,", "discarding 12 file-store locks"])
+      end
+    end
+
+    # The whole register, on a real checkout: a second run that is refused
+    # for a held plan, or any run with --quiet, deleted a live holder's
+    # lock and said nothing, on the terminal or in the log.
+    context "with a file marker and a live holder's lock, under --quiet", :redis do
+      let(:root) { File.dirname(File.realpath(plans_root)) }
+      let(:register) { OpenLanes::Locking::Distributed.new(url: -> { TestRedis.url(9) }) }
+      let(:store) { File.join(root, ".git", "agent-locks") }
+
+      before do
+        system("git", "init", "-q", root, exception: true)
+        FileUtils.mkdir_p(store)
+        File.write(File.join(store, "backend"), "file\n")
+        Agent::Lock::Facade.new(strategies: %w[file]).acquire("lib/**", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      end
+
+      it "names the lock it discards on STDERR and in the log, before anything can refuse the run" do
+        logged = []
+        allow(OpenLanes::UI).to receive(:log) { |line, level: :info, **| logged << [level, line] }
+        expect { lockable(live) }.to output(%r{discarded file-store lock \S+\.lock\.md: lib/\*\* held by claude-1}).to_stderr
+        expect([logged.last, Dir.glob(File.join(store, "*.lock.md"))]).to match([[:warn, /lib.* held by claude-1\z/], []])
+      end
+    end
   end
 
   # C13: the executor's throttle waits set the pause the dispatcher reads.

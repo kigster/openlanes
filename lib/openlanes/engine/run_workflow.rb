@@ -167,9 +167,13 @@ module OpenLanes
       # and one whose marker says `file` refused the engine every plan on
       # every rescan, for good. Redis is the only store, so it is settled
       # once, here: the checkout is moved, what the file store held is
-      # discarded and named in the startup box, and a run that cannot be
-      # bound ends now, saying why, where it used to start and then refuse
-      # each plan.
+      # discarded, and a run that cannot be bound ends now, saying why,
+      # where it used to start and then refuse each plan.
+      #
+      # The register names each lock it discards itself, on STDERR and in
+      # the log, as it goes. The startup box only repeats the summary: it is
+      # drawn after the plans are claimed and not at all under `--quiet`, so
+      # a run refused in between once deleted a lock and said nothing.
       #
       # Not on a dry run, which moves nothing and has no live board.
       #
@@ -178,7 +182,8 @@ module OpenLanes
       def lockable(live)
         locks = (Engine.agent_locks(@tree.dir) if live) or return Success(nil)
         outcome = locks.bind
-        return Success(outcome.message.empty? ? nil : startup("Locks", outcome.message)) if outcome.done?
+        # In words, so the box wraps the line between them and not inside one.
+        return Success(outcome.message.empty? ? nil : startup("Locks", outcome.message.split)) if outcome.done?
 
         live.close
         return refusal("No plan can be locked in this checkout: #{outcome.message}", 78) if outcome.mismatch?
