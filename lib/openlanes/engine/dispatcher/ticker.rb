@@ -23,10 +23,9 @@ module OpenLanes
         # @param convert [#call]
         # @return [void]
         def call(convert)
-          drain
-          convert.call
-          look
-          act
+          { drain: method(:drain), convert:, look: method(:look), act: method(:act) }.each do |name, part|
+            @desk.containment.step(name) { part.call }
+          end
         end
 
         private

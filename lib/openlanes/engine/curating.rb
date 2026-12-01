@@ -40,10 +40,17 @@ module OpenLanes
         subjects.select { ENDINGS.include?(it.status.key) }.to_set { [it.feature.ordinal.to_s, it.status.key] }
       end
 
+      # A plan whose `state.json` cannot be read has none to show. Asked of
+      # every plan before a run starts, this once stopped the engine at its
+      # door over one file (issue 305); the run itself sets that plan aside
+      # and says why.
+      #
       # @param subject [OpenLanes::Plans::Subject]
       # @return [Array<Hash>] the curator's stages in this plan's `state.json`
       def self.curator_stages(subject)
         Plans::PlanState.for(subject.feature.path).stages.select { it["agent"] == Agents::Names::CURATOR }
+      rescue Plans::PlanState::Unreadable
+        []
       end
 
       # @param curation [#call, nil] takes a {Plans::Subject}, returns a

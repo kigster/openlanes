@@ -138,10 +138,15 @@ module OpenLanes
         @would_bomb = []
         @attempts = []
         @dropped = []
+        @set_aside = SetAside.new
         @jobs = isolated? ? jobs : 1
       end
 
       attr_reader :jobs, :worktree, :tree, :attempts, :executor, :agents, :events
+
+      # @return [OpenLanes::Engine::SetAside] the plans this run steps around
+      #   because working them raised (issue 305)
+      attr_reader :set_aside
 
       # @return [OpenLanes::Engine::Verification::Driver, nil]
       attr_reader :verification
@@ -196,11 +201,15 @@ module OpenLanes
       # @return [String] the repository root
       def root = isolated? ? worktree.root : shared_root
 
+      # A plan set aside is out of scope for as long as it is ({SetAside}):
+      # asked here, so no step that walks the scope has to know that a plan
+      # can be unreadable, and none of them reads the file that is.
+      #
       # @param subject [OpenLanes::Plans::Subject]
       # @return [Boolean]
       def in_scope?(subject)
         ordinal = subject.feature.ordinal
-        !@dropped.include?(ordinal.to_s) && (@plans.nil? || @plans.include?(ordinal))
+        !@dropped.include?(ordinal.to_s) && (@plans.nil? || @plans.include?(ordinal)) && !@set_aside.holds?(subject)
       end
 
       # Take a plan out of this run, as when another machine now holds it.

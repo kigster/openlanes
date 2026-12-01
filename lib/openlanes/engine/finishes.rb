@@ -57,11 +57,13 @@ module OpenLanes
 
       # The one plan that finished last before this engine started, so a
       # restarted board is not empty of what it just did, and not crowded
-      # with everything it ever did either.
+      # with everything it ever did either. A plan set aside is not asked:
+      # this runs as the engine starts, and an unreadable `state.json` here
+      # ended every start the supervisor made (issue 305).
       #
       # @return [Hash{String => Plans::PlanState::Finished}]
       def carried_over
-        latest = @runner.tree.subjects.reject { @runner.foreign?(it) }.filter_map { |subject|
+        latest = @runner.tree.subjects.reject { @runner.foreign?(it) || @runner.set_aside.holds?(it) }.filter_map { |subject|
           finished = Plans::PlanState.for(subject.feature.path).finished
           [subject.feature.ordinal.to_s, finished] if finished
         }.max_by { |_, finished| finished.at }

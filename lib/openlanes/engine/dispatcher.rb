@@ -55,15 +55,26 @@ module OpenLanes
       def run
         feed.append(:run_started, jobs: runner.jobs)
         resume_stranded(reattach)
+        cycle
+        feed.append(:run_ended, reason: Execution::Control.quit? ? "quit" : "fixed point")
+        attempts
+      rescue StandardError => e
+        # Not contained, so not one plan's: the loop ends as it always did,
+        # with the backtrace in the log first ({Containment#died}).
+        @desk.containment.died(e)
+        raise
+      end
+
+      # Ticks until the run is done.
+      def cycle
         loop do
           tick
           break if done?
 
           @sleeper.call(TICK)
         end
-        feed.append(:run_ended, reason: Execution::Control.quit? ? "quit" : "fixed point")
-        attempts
       end
+      private :cycle
 
       # One cycle at a time (two overlapping ones each started the same plan),
       # under a `Monitor`, so a hook that ticks from inside a tick does not deadlock.
