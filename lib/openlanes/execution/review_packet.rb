@@ -88,7 +88,7 @@ module OpenLanes
       # @return [String]
       def call(subject)
         @mutex.synchronize do
-          name = name_for(subject)
+          name = Shelf.name_for(subject)
           kept = @shelf.read(name)
           next kept if kept
 
@@ -202,14 +202,6 @@ module OpenLanes
       # @param pull [Plans::PullRequest]
       # @return [String]
       def unfetched(pull) = "The harness could not fetch the diff of ##{pull.number}. Run `gh pr diff #{pull.number}` yourself."
-
-      # @param subject [Plans::Subject]
-      # @return [String] one file name per plan and review round
-      def name_for(subject)
-        feature = subject.feature
-        plans = Digest::SHA256.hexdigest(File.expand_path(File.dirname(feature.path)))[0, 12]
-        "#{plans}-#{feature.ordinal}-r#{Plans::PlanState.for(feature.path).moves}.md"
-      end
     end
   end
 end
