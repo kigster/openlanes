@@ -725,8 +725,11 @@ RSpec.describe OpenLanes::CLI::Run, :tree do
     context "without Redis" do
       before { allow(OpenLanes::Live).to receive(:connect).and_raise(OpenLanes::Live::Unavailable, "Redis at redis://h/0 is unavailable") }
 
-      it "runs anyway and says what is missing" do
-        expect(stderr).to include("Redis at redis://h/0 is unavailable", "The run goes on without the live board", "2 failed")
+      # It used to run anyway, and then refuse every plan: every lock
+      # lives in Redis (issue 296).
+      it "ends with 69, saying Redis is missing, and starts no agent" do
+        expect([stderr, result[2]]).to match([include("Redis at redis://h/0 is unavailable", "openlanes run needs Redis"), 69])
+        expect(stderr).not_to include("failed")
       end
     end
 
@@ -787,14 +790,6 @@ RSpec.describe OpenLanes::CLI::Run, :tree do
         expect(err).to match(%r{│  Live board: memory:// as \S+})
         expect(err).to include("│  Holding:    001.00")
         expect(err).not_to include("Control room")
-      end
-    end
-
-    context "without Redis" do
-      before { allow(OpenLanes::Live).to receive(:connect).and_raise(OpenLanes::Live::Unavailable, "Redis at redis://h/0 is unavailable") }
-
-      it "says only where the log is" do
-        expect([boxes, err]).to match([1, satisfy { !it.include?("Live board") && it.include?("Log:") }])
       end
     end
 

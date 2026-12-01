@@ -160,7 +160,7 @@ It listens on `127.0.0.1:11000`. `-p` / `--port` moves the port. `-i` / `--ips` 
 
 `openlanes run` takes the plans to work as its argument, comma separated, and works only those, with no control room, until a round changes none of them. It is for scripts, CI and short dogfood runs; the whole tree is `start`'s.
 
-Before any agent starts it claims every plan it was given, and holds them until it ends. If the factory or another run already holds one, the whole command is refused (exit 75), naming who holds it, and nothing is claimed. The factory, for its part, steps around a plan a run holds. Without Redis there are no claims to share, and the run goes on headless.
+Before any agent starts it claims every plan it was given, and holds them until it ends. If the factory or another run already holds one, the whole command is refused (exit 75), naming who holds it, and nothing is claimed. The factory, for its part, steps around a plan a run holds. Without Redis the run ends at once (exit 69), saying so: every lock lives there, so no plan could start. A checkout whose `alock` backend marker says `file` is moved to Redis as the run starts, and the locks its file store held are discarded and named.
 
 `--until STATE` stops each plan once it reaches that state or any later one on the spine, by key or emoji (`--until planned`, `--until 🟢`). Where a plan starts is its spec's `starts:`.
 

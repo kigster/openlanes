@@ -23,4 +23,16 @@ RSpec.describe OpenLanes::Engine::StartWorkflow, :tree do
 
     expect([failure.status, failure.message]).to match([69, a_string_including("openlanes start needs Redis")])
   end
+
+  # Issue 296: the factory rescanned for good, starting nothing, in a
+  # checkout whose agent-lock marker said `file`.
+  it "refuses with 78, and why, when the checkout's alock locks cannot be bound to Redis" do
+    mismatch = OpenLanes::Locking::Outcome.new(status: :mismatch, message: "cannot read /repo/.git/agent-locks/backend: fix its permissions or delete it")
+    register = instance_double(OpenLanes::Locking::Distributed, bind: mismatch)
+    OpenLanes::Engine.agent_locks = ->(dir, **) { OpenLanes::Engine::AgentLocks.new(root: dir, adapter: register) }
+    allow(OpenLanes::Live).to receive(:connect).and_return(OpenLanes::Live.memory_store)
+    failure = start.failure
+
+    expect([failure.status, failure.message]).to match([78, a_string_ending_with("fix its permissions or delete it")])
+  end
 end
