@@ -54,6 +54,18 @@ module OpenLanes
             @registers.finished_plans.delete(ordinal)
           end
 
+          # Every agent's rounds on a plan, forgotten: a person asked for
+          # it to be worked again (`/restart`), or its review is read again
+          # over a new head ({Rename::Held}).
+          #
+          # @param ordinal [#to_s]
+          # @return [void]
+          def forget_plan(ordinal)
+            ordinal = ordinal.to_s
+            synchronize { history.delete_if { |(plan, _), _| plan == ordinal } }
+            @registers.finished_plans.delete(ordinal)
+          end
+
           private
 
           def history = @registers.history

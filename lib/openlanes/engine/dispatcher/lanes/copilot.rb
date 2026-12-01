@@ -37,8 +37,7 @@ module OpenLanes
           def restart_plan(ordinal)
             ordinal = ordinal.to_s
             runner.add_plan(restartable!(ordinal).feature.ordinal)
-            mutex.synchronize { history.delete_if { |(plan, _), _| plan == ordinal } }
-            finished_plans.delete(ordinal)
+            forget_plan(ordinal)
             wake!
           end
 
