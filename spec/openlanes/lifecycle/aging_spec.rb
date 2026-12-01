@@ -49,6 +49,81 @@ RSpec.describe OpenLanes::Lifecycle::Aging, :tree do
       expect(described_class.new(tree:).age_of(tree.find("001.00"))).to be_within(60).of(2 * day)
     end
 
+    # Issue 300: the plan was blocked and answered weeks ago, went back to
+    # work, and is stopped now by a block nobody signed: the arbitrator's
+    # cap ruling, or a blocked.md written by hand.
+    context "when the open block is one nobody signed, after an older signed one" do
+      let(:path) { blocked("001.00", "feed", days: 20) }
+
+      before do
+        OpenLanes::Plans::PlanState.for(path).stage!(agent: "backend-coder",
+          round: 2,
+          reset: true,
+          status: "Started",
+          started_at: (Time.now - (10 * day)).iso8601)
+        File.utime(Time.now - day, Time.now - day, File.join(path, "blocked.md"))
+      end
+
+      it "starts at blocked.md, not at the older signature" do
+        expect(described_class.new(tree:).age_of(tree.find("001.00"))).to be_within(60).of(day)
+      end
+
+      it "defers nothing on its first tick" do
+        aggregate_failures do
+          expect(sweep).to be_empty
+          expect(state_of("001.00")).to eq(:blocked)
+        end
+      end
+
+      it "bombs nothing on its first tick, with a plan waiting on it" do
+        dependent("002.00", on: "001.00")
+
+        aggregate_failures do
+          expect(sweep).to be_empty
+          expect(state_of("001.00")).to eq(:blocked)
+        end
+      end
+
+      it "starts over at a signature on the new block" do
+        sign(path, Time.now - (3 * day))
+
+        expect(described_class.new(tree:).age_of(tree.find("001.00"))).to be_within(60).of(3 * day)
+      end
+    end
+
+    # The same block drained with no round since: `openlanes unblock` with
+    # no engine up, or an engine that has not started the plan yet. The
+    # drain is what closed the signed block.
+    context "when a drain retired the signed block and nobody signed the one open now" do
+      let(:path) { blocked("001.00", "feed", days: 30) }
+
+      before { OpenLanes::Plans::PlanState.for(path).unblocked!(at: Time.now - (29 * day)) }
+
+      it "starts at blocked.md, written a moment ago" do
+        expect(described_class.new(tree:).age_of(tree.find("001.00"))).to be < 60
+      end
+
+      it "neither defers nor bombs it on the first tick" do
+        dependent("002.00", on: "001.00")
+
+        aggregate_failures do
+          expect(sweep).to be_empty
+          expect(state_of("001.00")).to eq(:blocked)
+        end
+      end
+    end
+
+    it "keeps the signature of a round that started before it signed" do
+      path = blocked("001.00", "feed", days: 9)
+      OpenLanes::Plans::PlanState.for(path).stage!(agent: "backend-coder",
+        round: 1,
+        reset: true,
+        status: "Started",
+        started_at: (Time.now - (10 * day)).iso8601)
+
+      expect(described_class.new(tree:).age_of(tree.find("001.00"))).to be_within(60).of(9 * day)
+    end
+
     it "falls back to blocked.md's mtime when nobody signed" do
       path = nil
       plans { |t| path = t.plan "001.00", :blocked, "feed", files: { "spec.md" => spec_body, "blocked.md" => question } }

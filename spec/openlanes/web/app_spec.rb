@@ -731,7 +731,7 @@ RSpec.describe OpenLanes::Web::App, :tree do
     it "answers 404, not an empty list or a 500, when the folder is renamed mid-request" do
       folder = Dir[File.join(plans_root, "005.00*")].first
       feature = instance_double(OpenLanes::Plans::Feature, path: "#{folder}-gone")
-      stale = instance_double(OpenLanes::Plans::Tree, find: instance_double(OpenLanes::Plans::Subject, feature:))
+      stale = instance_double(OpenLanes::Plans::Tree, locate: instance_double(OpenLanes::Plans::Subject, feature:))
       allow(OpenLanes::Plans).to receive(:tree).and_return(stale)
       get "/api/plans/005.00/files"
       expect([last_response.status, body]).to eq([404, { "error" => "plan 005.00 moved while it was read; try again" }])

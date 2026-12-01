@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "open3"
+require "redis"
 require "rack/test"
 
 # Plan 009.00 end to end. A real `.plans` tree, the real executable, the real
@@ -9,8 +10,10 @@ require "rack/test"
 # is an executor that retires blocked.md the way unblocker would, and the
 # `claude`, `codex` and `pi` on PATH are scripts that fail if anything calls
 # them. GitHub is never reached: the run is `--isolation shared`.
-RSpec.describe "plan aging and bombs, end to end", :tree do
+RSpec.describe "plan aging and bombs, end to end", :redis, :tree do
   include Rack::Test::Methods
+
+  let(:redis_url) { TestRedis.url(13) }
 
   let(:exe) { File.expand_path("../../../exe/openlanes", __dir__) }
   let(:project) { File.dirname(plans_root) }
@@ -78,8 +81,10 @@ RSpec.describe "plan aging and bombs, end to end", :tree do
     end
   end
 
+  # A run ends at once without Redis, where every lock lives (issue 296),
+  # so the real executable gets a database of this spec's own.
   def openlanes(*)
-    env = { "NO_COLOR" => "1", "PATH" => "#{guard}:#{ENV.fetch("PATH")}", "REDIS_URL" => "redis://127.0.0.1:1" }
+    env = { "NO_COLOR" => "1", "PATH" => "#{guard}:#{ENV.fetch("PATH")}", "REDIS_URL" => redis_url }
     out, status = Open3.capture2e(env, exe, *, "--dir", plans_root, chdir: project)
     [strip_ansi(out), status.exitstatus]
   end
@@ -118,6 +123,7 @@ RSpec.describe "plan aging and bombs, end to end", :tree do
   def status_of(ordinal) = tree.reload.find(ordinal).status.key
 
   before do
+    Redis.new(url: redis_url).then { it.flushdb && it.close }
     system("git", "init", "-q", project, exception: true)
     blocked("001.00", "feed", days: 8)
     waiting_on("002.00", "consumer", "001.00")

@@ -19,7 +19,7 @@ Check each, then report every gap at once with its fix. Ask before installing an
 | the agents' CLI: `command -v claude`, the default adapter, or `codex` / `pi` / `grok` / `gemini` when the plans' `spec.md` select them per phase | install the CLI the plans use; `openlanes agents list` shows each agent's adapter |
 | Redis answers at the URL openlanes will use (order below): `url=$(ruby -ryaml -e 'puts((YAML.safe_load_file(".openlanes/config.yml") rescue {}).to_h["redis_url"])' 2>/dev/null); redis-cli -u "${url:-${REDIS_URL:-redis://localhost:6379/0}}" ping` | start `redis-server`, or point openlanes at another Redis (below) |
 
-Redis carries the control room, its commands and plan claims. `openlanes start` refuses to run without it (exit 69); `openlanes run` still works, headless, and says so. openlanes looks for it in `--redis-url`, then `redis_url:` in `.openlanes/config.yml`, then `$REDIS_URL`, then `redis://localhost:6379/0`; `openlanes web` checks `$OPENLANES_REDIS_URL` before all of those but the flag.
+Redis carries the control room, its commands and plan claims. Every lock lives there too, so `openlanes start` and `openlanes run` both refuse to run without it (exit 69), naming the URL they tried. `openlanes setup`, run inside the project, also checks `locks`: that the checkout's `alock` locks live in Redis. It moves a checkout an older `alock` left in the file store, naming on STDERR each file-store lock it discards, and when the check fails its `fix:` says what mends it. openlanes looks for it in `--redis-url`, then `redis_url:` in `.openlanes/config.yml`, then `$REDIS_URL`, then `redis://localhost:6379/0`; `openlanes web` checks `$OPENLANES_REDIS_URL` before all of those but the flag.
 
 ## 2. `openlanes init`
 

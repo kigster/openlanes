@@ -136,6 +136,8 @@ classDiagram
   class OpenLanes__Live__Node["OpenLanes::Live::Node"]
   class OpenLanes__Live__Node__Invalid["OpenLanes::Live::Node::Invalid"]
   class OpenLanes__Live__Unavailable["OpenLanes::Live::Unavailable"]
+  class OpenLanes__Locking["OpenLanes::Locking"]
+  <<module>> OpenLanes__Locking
   class OpenLanes__Log["OpenLanes::Log"]
   <<module>> OpenLanes__Log
   class OpenLanes__Log__Invalid["OpenLanes::Log::Invalid"]
@@ -415,6 +417,8 @@ classDiagram
   OpenLanes__CLI__Run ..> OpenLanes__Supervision : uses
   OpenLanes__CLI__Setup --|> OpenLanes__CLI__Base : inherits
   OpenLanes__CLI__Setup ..> OpenLanes__Live : uses
+  OpenLanes__CLI__Setup ..> OpenLanes__Locking : uses
+  OpenLanes__CLI__Setup ..> OpenLanes__Project : uses
   OpenLanes__CLI__Setup ..> OpenLanes__Setup : uses
   OpenLanes__CLI__Skills__Install --|> OpenLanes__CLI__Base : inherits
   OpenLanes__CLI__Skills__Install ..> OpenLanes__Skills : uses

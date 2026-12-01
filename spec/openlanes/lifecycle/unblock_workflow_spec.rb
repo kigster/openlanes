@@ -62,6 +62,13 @@ RSpec.describe OpenLanes::Lifecycle::UnblockWorkflow, :tree do
     expect([result.value!, out]).to match([66, a_string_including("999\tunknown\t0 open\tno plan of that number")])
   end
 
+  it "lists a plan filed under deferred/ among those the tree holds, since it can be named" do
+    plans { |t| t.plan "003.00", :deferred, "aged", under: "deferred", files: { "blocked.md" => "## B1 Which?\n", "delayed.md" => "x\n" } }
+    _, _, err = drain("999", dry_run: true)
+
+    expect(err).to include("The tree holds: 001.00, 002.00, 003.00")
+  end
+
   it "answers 65 for a folder that was never blocked" do
     result, = drain("002", dry_run: true)
 

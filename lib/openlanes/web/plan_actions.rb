@@ -64,7 +64,7 @@ module OpenLanes
           started: running || started?(key),
           running:,
           depends_on: depends_on(subject),
-          actions: open_to(subject, key))
+          actions: set_aside?(subject) ? [] : open_to(subject, key))
       end
 
       # @param ordinal [String]
@@ -87,6 +87,7 @@ module OpenLanes
       def permit!(subject, number, action)
         raise Refused, "#{action.inspect} is not one of #{KEYS.join(", ")}" unless KEYS.include?(action)
         raise Busy, "an agent is working on #{number}; stop it first" if @working.call(number)
+        raise Refused, "#{number} is set aside in deferred/: answer its open questions to bring it back first" if set_aside?(subject)
         return if open_to(subject, subject.status.key).include?(action)
 
         raise Refused, "#{number} cannot #{action.tr("_", " ")} from #{subject.status}"
@@ -164,11 +165,20 @@ module OpenLanes
         Offer.new(ordinal: number, status: subject&.status&.key.to_s, started: false, running: false, depends_on: [], actions: [])
       end
 
+      # Through {Plans::Tree#locate}: a blocked plan that aged out into
+      # `deferred/` is still on the board, and its menu must open.
+      #
       # @return [OpenLanes::Plans::Subject]
       def find!(ordinal)
         number = Plans::Ordinal.parse(ordinal.to_s) or raise NotFound, "#{ordinal} is not a plan number"
-        Plans.tree(@plans_dir).find(number) or raise NotFound, "there is no plan #{number}"
+        Plans.tree(@plans_dir).locate(number) or raise NotFound, "there is no plan #{number}"
       end
+
+      # The menu's actions rename a folder at the top level or edit a spec an
+      # agent is about to read; neither is what a plan in `deferred/` needs.
+      #
+      # @return [Boolean]
+      def set_aside?(subject) = Plans.tree(@plans_dir).set_aside?(subject)
     end
   end
 end

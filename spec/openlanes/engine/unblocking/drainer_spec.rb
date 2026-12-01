@@ -68,6 +68,27 @@ RSpec.describe OpenLanes::Engine::Unblocking::Drainer, :tree do
 
       expect(drainer.map { [it.ordinal, it.agent] }).to contain_exactly(%w[002.00 unblocker], %w[003.00 unblocker])
     end
+
+    # Issue 300: the same plan once `resync dirs` has filed it away.
+    context "when it lies under deferred/" do
+      let(:runner) do
+        instance_double(OpenLanes::Engine::Runner, dry_run?: false, blocked: tree.reload.answerable, agents:, claim: true, tree:, executor: nil, events: nil)
+      end
+
+      before do
+        FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+        FileUtils.mv(tree.reload.find("003.00").feature.path, File.join(plans_root, "deferred"))
+      end
+
+      it "drains it there, handing the broker the folder where it lies" do
+        drain
+
+        aggregate_failures do
+          expect(drainer.map(&:ordinal)).to contain_exactly("002.00", "003.00")
+          expect(unblocker).to have_received(:drain).with(satisfy { it.feature.path.include?("/deferred/003.00") })
+        end
+      end
+    end
   end
 
   it "settles a finished drain on the next tick, and tries an answer set once" do

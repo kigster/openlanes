@@ -3,13 +3,14 @@
 module OpenLanes
   module CLI
     # `openlanes setup` — get this machine ready to run the factory: the
-    # gem's `Brewfile`, then the claude CLI, `gh auth` and Redis.
+    # gem's `Brewfile`, then the claude CLI, `gh auth` and Redis, and, asked
+    # from inside a project, that project's alock locks bound to Redis.
     #
     # Standalone, since a machine is ready or not whichever directory it
     # was asked from.
     class Setup < Base
       standalone!
-      desc "Install the tools openlanes needs (brew bundle) and check claude, gh auth and Redis"
+      desc "Install the tools openlanes needs (brew bundle) and check claude, gh auth, Redis and alock"
 
       dry_run_option "Install nothing; list what would be installed and run the checks"
       option :redis_url, desc: "Redis to check (default: .openlanes/config.yml redis_url, else $REDIS_URL, else #{Live::DEFAULT_URL})"
@@ -36,7 +37,11 @@ module OpenLanes
       #
       # @param options [Hash]
       # @return [OpenLanes::Setup::Machine]
-      def machine(options) = OpenLanes::Setup.machine(redis_url: options[:redis_url])
+      def machine(options)
+        # The project's alock locks move to the Redis this command was given.
+        OpenLanes::Locking.redis_url = options[:redis_url] if options[:redis_url]
+        OpenLanes::Setup.machine(redis_url: options[:redis_url], root: Project.root)
+      end
 
       # @return [void]
       def preview(machine, outcome)

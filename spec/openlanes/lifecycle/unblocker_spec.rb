@@ -56,6 +56,17 @@ RSpec.describe OpenLanes::Lifecycle::Unblocker, :tree do
       expect(unblocker.resolve(["999", "001"]).map(&:problem)).to eq([:missing, nil])
     end
 
+    # Issue 300: an aged-out block is filed under deferred/, and reporting
+    # it missing left `openlanes unblock` with nothing to drain.
+    it "finds a plan filed under deferred/ with its questions" do
+      plans do |t|
+        t.plan "001.00", :deferred, "aged", under: "deferred", files: { "blocked.md" => "## B1. Which vendor\n", "delayed.md" => "x\n" }
+        t.plan "002.00", :approved, "shipped", under: "archive"
+      end
+
+      expect(unblocker.resolve(%w[001 002]).map(&:problem)).to eq([nil, :missing])
+    end
+
     it "refuses a folder that was never stopped, and says which" do
       plans { |t| t.plan("002.00", :new, "unstopped", files: { "spec.md" => spec_body }) }
 
@@ -189,6 +200,37 @@ RSpec.describe OpenLanes::Lifecycle::Unblocker, :tree do
       end
     end
 
+    # The drain is the only thing that knows the block is over: it starts
+    # no round, so without this the old `Blocked` signature went on reading
+    # as the open block's, and aged whatever stopped the plan next.
+    context "with a block somebody signed" do
+      let(:state) { OpenLanes::Plans::PlanState.for(subject_plan.feature.path) }
+
+      before { state.sign!(agent: "backend-coder", round: 1, status: "Blocked", note: "x", at: Time.now - (30 * 86_400)) }
+
+      it "closes the block it retires, so the signature is no longer the open one" do
+        drained
+
+        expect(state.open_block).to be_nil
+      end
+
+      it "leaves it open when the agent retired nothing" do
+        described_class.new(tree:, agent:, executor:, commit: true).drain(subject_plan)
+
+        expect(state.open_block).to include("agent" => "backend-coder")
+      end
+
+      it "leaves it open when the agent failed" do
+        failing = lambda { |_a, s, **|
+          FileUtils.rm_f(File.join(s.feature.path, "blocked.md"))
+          [false, "died"]
+        }
+        described_class.new(tree:, agent:, executor: failing, commit: true).drain(subject_plan)
+
+        expect(state.open_block).to include("agent" => "backend-coder")
+      end
+    end
+
     # Issue 168: the sweep's 💤 named its trigger as this very drain, and the
     # note outlived it, so the folder never left 💤.
     context "with a plan the aging sweep deferred" do
@@ -221,6 +263,48 @@ RSpec.describe OpenLanes::Lifecycle::Unblocker, :tree do
         described_class.new(tree:, agent:, executor:, commit: true).drain(subject_plan)
 
         expect(tree.reload.find("001.00").read("delayed.md")).to include("Deferred by aging")
+      end
+
+      # Issue 300: the same plan one resync later, filed under deferred/.
+      context "when resync dirs has filed it under deferred/" do
+        let(:filed) do
+          subject_plan
+          OpenLanes::Lifecycle.resync_dirs(tree: tree.reload).call(commit: true)
+          tree.reload.locate("001.00")
+        end
+        let(:folder) { File.basename(File.dirname(filed.feature.path)) }
+
+        it "drains it where it lies, and reads the outcome back from there" do
+          outcome = described_class.new(tree:, agent:, executor: folding(1), commit: true).drain(filed)
+
+          aggregate_failures do
+            expect(folder).to eq("deferred")
+            expect([outcome.ok, outcome.folded, outcome.cleared?]).to eq([true, [1], true])
+            expect(File.dirname(outcome.subject.feature.path)).to eq(File.dirname(filed.feature.path))
+            expect(outcome.subject.file?("delayed.md")).to be(false)
+          end
+        end
+
+        it "comes back to the top level through `unblock`, out of 💤 and undated" do
+          filed
+          target = unblocker.resolve(["001"]).first
+          outcome = described_class.new(tree:, agent:, executor: folding(1), commit: true).call([target.subject]).first
+
+          aggregate_failures do
+            expect(folder).to eq("deferred")
+            expect(outcome).to be_cleared
+            expect(File.dirname(outcome.subject.feature.path)).to eq(plans_root)
+            expect(outcome.subject.status.key).to eq(:new)
+            expect(outcome.subject.feature.archived_on).to be_nil
+            expect(tree.reload.find("001.00")&.feature&.path).to eq(outcome.subject.feature.path)
+          end
+        end
+
+        it "stays in deferred/ while a question is still open" do
+          outcome = described_class.new(tree:, agent:, executor:, commit: true).call([filed]).first
+
+          expect([File.basename(File.dirname(outcome.subject.feature.path)), outcome.subject.status.key]).to eq(["deferred", :deferred])
+        end
       end
     end
 

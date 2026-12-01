@@ -25,6 +25,14 @@ RSpec.describe OpenLanes::Web::PlanReview, :tree do
     expect(review.call("003.00")[:findings].map { it[:ruling] }).to eq(["strike"])
   end
 
+  it "answers for a plan filed under deferred/, which the board still shows" do
+    path = OpenLanes::Plans::Tree.new(dir: plans_root).subjects.first.feature.path
+    FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+    FileUtils.mv(path, File.join(plans_root, "deferred", File.basename(path)))
+
+    expect(review.call("3")[:diff]).to include(stat: "tax-rule-dsl")
+  end
+
   it "refuses a number that is no plan, and a plan that is not there" do
     aggregate_failures do
       expect { review.call("x") }.to raise_error(described_class::NotFound, "x is not a plan number")

@@ -315,10 +315,32 @@ module OpenLanes
       # Plans in scope waiting on a person: every ⭕ 🛑 💣, and every 💤 the
       # aging sweep made that still asks its questions. Leaving that 💤 out
       # dropped its questions off the page, and nothing drained it once they
-      # were answered (issue 168).
+      # were answered (issue 168). Read through {Plans::Tree#answerable}, as
+      # `resync dirs` files that 💤 under `deferred/` on the next reconcile,
+      # and the top level alone lost it again there (issue 300).
       #
       # @return [Array<OpenLanes::Plans::Subject>]
-      def blocked = in_scope.select { |s| Dispatcher::BLOCKED.include?(s.status.key) || Lifecycle.aged_out?(s) }
+      def blocked
+        note_shadowed
+        tree.answerable.select { |s| in_scope?(s) && (Dispatcher::BLOCKED.include?(s.status.key) || Lifecycle.aged_out?(s)) }
+      end
+
+      # Said once per folder, not on every tick: a plan in `deferred/` whose
+      # number a top level folder also wears is not shown as waiting, and a
+      # person looking for its questions is owed the reason.
+      #
+      # @return [void]
+      def note_shadowed
+        @shadowed ||= []
+        tree.shadowed.each do |subject|
+          next if @shadowed.include?(subject.feature.dirname)
+
+          @shadowed << subject.feature.dirname
+          UI.log("deferred/#{subject.feature.dirname} is not shown as waiting: a top level folder has its number",
+            level: :warn,
+            plan:  subject.feature.ordinal.to_s)
+        end
+      end
 
       # Age the blocked plans in scope (plan 009): bomb the ones others wait
       # on, defer the ones nobody does. A dry run fires nothing, and

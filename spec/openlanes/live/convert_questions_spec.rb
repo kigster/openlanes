@@ -44,6 +44,32 @@ RSpec.describe "Converting prose questions into choices", :tree do
 
   before { allow(OpenLanes::UI).to receive(:log) }
 
+  # Issue 300: the plan's block aged out and the folder lies in deferred/.
+  # Looked up at the top level alone, the model was paid for the rewrite on
+  # every engine start and its answer dropped as "the plan's folder is gone".
+  context "with a prose question on a plan filed under deferred/" do
+    let(:filed) { Dir[File.join(plans_root, "deferred", "002.00*")].first }
+
+    before do
+      blocked("002.00", "budget", "# Blocked\n\n## B1 Budget\n\n#{prose}\n")
+      path = path_of("002.00")
+      note = "Deferred by aging on 2026-10-01.\n\n#{OpenLanes::Lifecycle::AgingNote::TRIGGER}\n"
+      File.write(File.join(path, "delayed.md"), note)
+      FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+      FileUtils.mv(path, File.join(plans_root, "deferred", File.basename(path).sub("⭕️", "💤")))
+      tree.reload
+      convert
+    end
+
+    it "writes the choices where the folder lies, and drops nothing" do
+      aggregate_failures do
+        expect(converter.calls.size).to eq(1)
+        expect(File.read(File.join(filed, "blocked.md"))).to eq("# Blocked\n\n## B1 Budget\n\n#{rewrite}")
+        expect(OpenLanes::UI).not_to have_received(:log).with(/could not convert/, any_args)
+      end
+    end
+  end
+
   context "with a prose question" do
     before do
       blocked("002.00", "budget", "# Blocked\n\n## B1 Budget\n\n#{prose}\n")

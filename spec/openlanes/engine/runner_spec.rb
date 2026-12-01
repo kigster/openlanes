@@ -164,6 +164,42 @@ RSpec.describe OpenLanes::Engine::Runner, :tree do
         end
       end
 
+      # Issue 300: `resync dirs` files every 💤 under deferred/, which is
+      # where the same three are found on any tick after the first.
+      describe "#blocked, with those plans filed under deferred/" do
+        let!(:built) do
+          plans do |t|
+            t.plan "000.00", :deferred, "aged", under: "deferred", files: { "blocked.md" => "## B1 Which?\n", "delayed.md" => aged_note }
+            t.plan "001.00", :deferred, "by-hand", under: "deferred", files: { "blocked.md" => "## B1 Which?\n", "delayed.md" => "Revisit once paid.\n" }
+            t.plan "002.00", :deferred, "aged-answered", under: "deferred", files: { "delayed.md" => aged_note }
+            t.plan "003.00", :blocked, "shipped", under: "archive", files: { "blocked.md" => "## B1 Which?\n" }
+          end
+        end
+
+        let(:aged_note) { "Deferred by aging on 2026-11-01: blocked 15 days.\n\n#{OpenLanes::Lifecycle::AgingNote::TRIGGER}\n" }
+
+        it "still counts the aging-deferred plan with its questions, and nothing else filed away" do
+          expect(runner.blocked.map { it.feature.ordinal.to_s }).to eq(["000.00"])
+        end
+
+        it "leaves it out, with one line, while a top level folder has its number" do
+          allow(OpenLanes::UI).to receive(:log)
+          plans { |t| t.plan "000.00", :new, "twin", files: { "spec.md" => spec_body } }
+          tree.reload
+          2.times { runner.blocked }
+
+          aggregate_failures do
+            expect(runner.blocked).to be_empty
+            expect(OpenLanes::UI).to have_received(:log).with(%r{\Adeferred/000\.00.* is not shown as waiting}, level: :warn, plan: "000.00").once
+          end
+        end
+
+        it "leaves it out of a run scoped to other plans" do
+          scoped = described_class.new(tree:, executor:, isolation: :shared, plans: [ordinal("001.00")])
+          expect(scoped.blocked).to be_empty
+        end
+      end
+
       describe "#settled? and #blocked, scoped" do
         let!(:built) do
           plans do |t|

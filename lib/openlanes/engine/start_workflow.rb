@@ -4,12 +4,9 @@ module OpenLanes
   module Engine
     # `openlanes start` without the command: {RunWorkflow} as a long-lived
     # service. It stays up past every fixed point, rescanning the tree, and
-    # treats a missing live board or control room as a refusal rather than a
-    # reason to go on headless, since the page is the only way in.
+    # refuses without its control room as well as without Redis, since the
+    # page is the only way in.
     class StartWorkflow < RunWorkflow
-      # Exit status when Redis or the control room is not there to serve.
-      UNAVAILABLE = 69
-
       # @param rescan [Integer] seconds between rescans of .plans while idle
       # @param options [Hash] as for {RunWorkflow#initialize}
       def initialize(rescan:, **)
@@ -106,8 +103,7 @@ module OpenLanes
       # @return [Dry::Monads::Result::Failure]
       def without_live(message)
         refusal("#{message}\n\nopenlanes start needs Redis: its control room is the only way to answer the " \
-                "agents' questions. Start redis-server, or pass --redis-url. " \
-                "`openlanes run` goes on without it, headless.",
+                "agents' questions, and every lock lives there. Start redis-server, or pass --redis-url.",
           UNAVAILABLE)
       end
 

@@ -52,7 +52,7 @@ module OpenLanes
         def_delegator :@failed_starts, :hold, :failed_start_hold
         def_delegator :@failed_starts, :streak, :failed_streak
         def_delegators :@round_records, :harness_resume, :last_line, :write_interrupted, :stage!
-        def_delegators :@lookups, :in_run?, :read_ledger, :verifier?, :assessor?, :fresh, :fresh_by
+        def_delegators :@lookups, :in_run?, :read_ledger, :verifier?, :assessor?, :fresh, :fresh_by, :asked_by
         def_delegators :@events, :adapter_for, :event_fields, :adapter_name
 
         # The setup's own fields: the state file (nil under a dry run),

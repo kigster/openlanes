@@ -93,7 +93,9 @@ Plain `openlanes resync dirs` brings every folder to its canonical form, every t
 | Others depend on it | 7 days unanswered | becomes 💣, and the run halts |
 | Nothing depends on it | 14 days unanswered | moves to `deferred/` as 💤 |
 
-- The clock starts at the later of the date the plan became blocked (the git date of its rename into ⭕ or 🛑) and `plans.aging_since` in `.openlanes.yml`. Setting `aging_since` after a pause keeps the paused weeks from counting.
+- The clock starts at the block that is open now: its `Blocked` signature in `state.json`, or `blocked.md`'s modification time when nobody signed it (the arbitrator's cap ruling, a `blocked.md` written by hand). A `Blocked` signature belongs to the open block only while nothing has closed it since: a round starting, or a drain retiring `blocked.md` (the drain writes `unblocked_at` in `state.json`). An older one never ages a new block.
+- Never before `plans.aging_since` in `.openlanes/config.yml`. Setting `aging_since` after a pause keeps the paused weeks from counting.
+- A plan deferred by aging is still waiting on a person. Its questions stay on the page, and the page, `openlanes unblock` and the run's own drain all find it in `deferred/`; so do a run scoped to it and the plan's drawer. A command that would work the plan is refused there, saying what brings it back. A folder in `deferred/` whose number a top-level folder also has is not shown as waiting. Once the answers are folded in, the aging note is retired and `resync dirs` moves the folder back to the top level, undated, under the state its contents justify.
 - 💣 is a new state (U+1F4A3), with the invariant "blocked, has dependents, unanswered past the limit".
 
 ## N9. What 💣 halts

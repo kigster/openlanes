@@ -30,31 +30,39 @@ module OpenLanes
       # @param install [#call] argv to success, its output left on the terminal
       # @param which [#call] a command name to whether it is on `PATH`
       # @param ping [#call] a Redis URL to whether it answered
+      # @param root [String, nil] the project setup was asked from, whose
+      #   alock locks are bound to Redis; nil outside one, which checks none
+      # @param locks [#bind, #fault] the alock register, see {Locking}
       def initialize(brewfile: BREWFILE, redis_url: nil, capture: method(:capture),
-        install: method(:install), which: method(:on_path?), ping: method(:ping?))
+        install: method(:install), which: method(:on_path?), ping: method(:ping?), root: nil, locks: Locking)
         @brewfile = brewfile
         @redis_url = redis_url
+        @root = root
+        @locks = locks
         @capture = capture
         @install = install
         @which = which
         @ping = ping
       end
 
-      # Installs what the Brewfile lists and is missing, unless +dry_run+,
-      # then checks the machine.
+      # Installs what the Brewfile lists and is missing, and moves the
+      # project's alock locks to Redis, unless +dry_run+; then checks the
+      # machine.
       #
       # @param dry_run [Boolean]
       # @return [Outcome]
       def call(dry_run: false)
         missing = brew? ? self.missing : []
         installed = !dry_run && brew? && !bundled? && @install.call(bundle_command)
+        @bound = (@locks.bind(@root) if @root && !dry_run)
         Outcome.new(missing:, installed: installed == true, checks:)
       end
 
-      # Every check, read-only, in the order the report prints them.
+      # Every check, read-only, in the order the report prints them. The
+      # lock check is about one project, so it is left out outside one.
       #
       # @return [Array<Check>]
-      def checks = [brew_check, brewfile_check, claude_check, gh_check, redis_check]
+      def checks = [brew_check, brewfile_check, claude_check, gh_check, redis_check, lock_check].compact
 
       # @return [Boolean]
       def ready? = checks.all?(&:ok?)
@@ -138,6 +146,11 @@ module OpenLanes
         local = url.match?(%r{\Aredis://(?:[^@/]*@)?(?:localhost|127\.0\.0\.1)(?::\d+)?(?:/|\z)})
         fix = local ? "brew services start redis" : "make #{shown} reachable, or set redis_url in .openlanes/config.yml"
         Check.new(name: "redis", ok: false, detail: "#{shown} does not answer", fix:)
+      end
+
+      # @return [Check, nil] nil outside a project; see {LockCheck}
+      def lock_check
+        LockCheck.new(root: @root, locks: @locks, bound: @bound, reachable: -> { @ping.call(redis_url) }).call if @root
       end
 
       # The project's settings when there is a project, else none: setup runs

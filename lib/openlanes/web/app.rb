@@ -118,7 +118,9 @@ module OpenLanes
         def interview_topic(plan, number)
           return demo_topic(plan, number) if context.demo
 
-          subject = Plans.tree(context.plans_dir).find(Plans::Ordinal.parse(plan))
+          # Wherever the plan lies: a block aged out into `deferred/` still
+          # asks its questions on the page (issue 300).
+          subject = Plans.tree(context.plans_dir).locate(Plans::Ordinal.parse(plan))
           subject && Live::Interview.topic(subject, number)
         end
 
