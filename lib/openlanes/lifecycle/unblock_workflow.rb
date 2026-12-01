@@ -101,7 +101,7 @@ module OpenLanes
 
         error("#{problems.size} of the plans named cannot be drained:\n\n" +
               problems.map { |t| "  #{t.token} — #{PROBLEMS.fetch(t.problem)}" }.join("\n") +
-              "\n\nThe tree holds: #{@tree.ordinals.join(", ")}")
+              "\n\nThe tree holds: #{@tree.answerable.map { it.feature.ordinal }.join(", ")}")
       end
 
       # What each folder is waiting on, said BEFORE the agent is invoked.

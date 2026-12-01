@@ -183,6 +183,25 @@ RSpec.describe OpenLanes::Engine::RunWorkflow, :tree do
     end
   end
 
+  # Issue 300: a run scoped to a blocked plan that aged out into deferred/
+  # is how its answer gets drained, and was refused with "No plan".
+  describe "a scope naming a plan filed under deferred/" do
+    before do
+      plans do |t|
+        t.plan "007.00", :deferred, "aged", under: "deferred", files: { "blocked.md" => "## B1 Which?\n", "delayed.md" => "x\n" }
+        t.plan "008.00", :approved, "shipped", under: "archive"
+      end
+    end
+
+    it "is accepted" do
+      expect(workflow(plan: "007").send(:scope).value!.map(&:to_s)).to eq(%w[007.00])
+    end
+
+    it "still refuses an archived plan" do
+      expect(workflow(plan: "008").send(:scope).failure.message).to include("No plan 008")
+    end
+  end
+
   # C11: spend is summed from the event log, so a cap with the log off
   # would never hold a plan.
   describe "a dollar cap the event log cannot count" do
