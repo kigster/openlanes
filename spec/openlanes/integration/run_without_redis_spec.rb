@@ -19,11 +19,28 @@ RSpec.describe "openlanes run without Redis", :tree do
     end
   end
 
+  # A run that got past the refusal would wait on an agent or a board:
+  # ended and failed here, where it would otherwise hang the suite.
+  #
+  # @yieldreturn [Array] popen2e's stdin, output and wait thread
+  # @return [Array(String, Process::Status)]
+  def within(seconds)
+    stdin, output, waiting = yield
+    stdin.close
+    unless waiting.join(seconds)
+      Process.kill("KILL", -waiting.pid)
+      raise "openlanes run was still going after #{seconds} s"
+    end
+    [output.read, waiting.value]
+  ensure
+    output&.close
+  end
+
   before { plans { |t| t.plan("001.00", :building, "tax-rule-dsl", files: { "spec.md" => spec_body, "plan.md" => "# Plan" }) } }
 
   it "exits 69 naming the Redis it could not reach, its password masked" do
     env = { "NO_COLOR" => "1", "PATH" => "#{guard}:#{ENV.fetch("PATH")}", "REDIS_URL" => "redis://engine:s3cret@127.0.0.1:1/0" }
-    out, status = Open3.capture2e(env, exe, "run", "001", "--isolation", "shared", "--dir", plans_root, chdir: project)
+    out, status = within(60) { Open3.popen2e(env, exe, "run", "001", "--isolation", "shared", "--dir", plans_root, chdir: project, pgroup: true) }
 
     expect([status.exitstatus, strip_ansi(out)])
       .to match([69, %r{redis://engine:\*\*\*@127\.0\.0\.1:1/0.*openlanes run needs Redis}m])
