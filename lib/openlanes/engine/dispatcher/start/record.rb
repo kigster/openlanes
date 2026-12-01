@@ -29,8 +29,14 @@ module OpenLanes
               status:     "Started",
               started_at: clock.now.iso8601,
               cwd:        task.root,
-              **states(job),
+              **states(job).merge(heads: heads(task)),
               **profile_fields(task.agent, task.subject, root: task.root))
+          end
+
+          # What a reviewer is about to read, as GitHub has it: its verdict
+          # is recorded for these heads and no others ({Reviews#heads}).
+          def heads(task)
+            runner.reviews.heads(task.subject) if task.agent.phase.to_s == REVIEW_PHASE && !runner.dry_run?
           end
 
           # Where the plan was picked up, and where the round works. They

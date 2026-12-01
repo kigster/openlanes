@@ -33,8 +33,9 @@ module OpenLanes
           promotion = Promotion.new(desk, publication: Publication.new(desk))
           approval = Approval.new(desk)
           @advance = Advance.new(desk, approval:, promotion:, holds: @holds)
-          @review = Review.new(desk, advance: @advance)
-          @held = Held.new(desk, approval:)
+          reopening = Reopening.new(desk)
+          @review = Review.new(desk, advance: @advance, reopening:)
+          @held = Held.new(desk, approval:, reopening:)
         end
 
         # @!method park(job, base, entry)

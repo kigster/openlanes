@@ -66,8 +66,9 @@ module OpenLanes
           # A checkout another agent is working in is never moved under it.
           def prepare(agent, subject, round, from)
             ordinal = subject.feature.ordinal.to_s
-            refresh = running.none? { plan_of(it) == ordinal } && !mid_review?(agent, from)
-            runner.prepare(agent, subject, round, refresh:, hold: rebases.hold(ordinal))
+            idle = running.none? { plan_of(it) == ordinal }
+            joining = mid_review?(agent, from)
+            runner.prepare(agent, subject, round, refresh: idle && !joining, follow: idle && joining, hold: rebases.hold(ordinal))
           end
 
           # A reviewer joining a round that is already open. The rebase a
@@ -80,6 +81,12 @@ module OpenLanes
           # come and a later group waits for green CI anyway
           # ({Reviews#due?}). After the round it is the next agent's start
           # that refreshes it, or the conflict sweep before a merge.
+          #
+          # A reviewer that joins still has to read the head the pull
+          # request has, which may be newer than the checkout: a round
+          # reopened over a new head once read the old tree. So its checkout
+          # follows the pull request's branch, fetched and fast-forwarded,
+          # with nothing pushed ({Vcs::Worktree#follow}).
           def mid_review?(agent, from) = agent.phase.to_s == REVIEW_PHASE && from != :ready_for_review
 
           # A round a person gave more time to (E1) starts with it.

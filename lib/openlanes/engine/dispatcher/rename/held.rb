@@ -13,7 +13,8 @@ module OpenLanes
         # nothing GitHub did not say ({Reviews::Conclusion}): a pull request
         # that could not be read stays held, one a person labelled
         # `review-rejected` goes back as under red CI, and one that got a new
-        # head has its review read again, as after a person's `/restart`.
+        # head has its review read again, as after a person's `/restart`,
+        # once CI has answered for that head.
         #
         # Nothing about a held round is kept here. {Reviews#held} reads it
         # off `state.json`, so an engine started while CI was still running
@@ -27,15 +28,17 @@ module OpenLanes
         # review that passed over a check somebody has to re-run or cancel.
         class Held < Step
           # Seconds between two tries at one round. Concluding asks GitHub
-          # for the pull request's labels and checks, and a tick comes far
-          # more often than a build changes ({Vcs::CiWatch::TTL}).
+          # for the pull request once ({Vcs::GitHub#standing}), and a tick
+          # comes far more often than a build changes ({Vcs::CiWatch::TTL}).
           PACE = Vcs::CiWatch::TTL
 
           # @param desk [Desk]
           # @param approval [Approval] takes a round CI let through onward
-          def initialize(desk, approval:)
+          # @param reopening [Reopening] opens a round given on another head again
+          def initialize(desk, approval:, reopening:)
             super(desk)
             @approval = approval
+            @reopening = reopening
             @pace = Hash.new { |paces, ordinal| paces[ordinal] = Steps::Interval.new(PACE) }
             @notes = Notes.new(desk)
             @parked = Set.new
@@ -73,10 +76,13 @@ module OpenLanes
             reviews = runner.reviews
             subject = fresh_by(ordinal)
             held = subject && reviews.held(subject) or return forget(ordinal)
-            decision = reviews.conclude(subject, held.decision, held:)
+            decision = reviews.conclude(subject, held.decision)
             return @notes.waiting(ordinal, decision, stalled: reviews.stalled?(held)) if decision.held?
 
-            decision.reopened? ? reopened(ordinal, subject, decision) : concluded(ordinal, subject, held, decision)
+            return concluded(ordinal, subject, held, decision) unless decision.reopened?
+
+            forget(ordinal)
+            @reopening.call(ordinal, subject, decision)
           end
 
           def concluded(ordinal, subject, held, decision)
@@ -84,14 +90,6 @@ module OpenLanes
             return park(ordinal, decision) if note.nil?
 
             done(ordinal, "#{decision.note}; #{note}")
-          end
-
-          # The verdicts were given on another head: nobody's round counts
-          # any more, on disk or in this run, and the reviewers start again.
-          def reopened(ordinal, subject, decision)
-            runner.reviews.reopen!(subject)
-            forget_plan(ordinal)
-            done(ordinal, "#{decision.note}; reviewed again")
           end
 
           def done(ordinal, note)

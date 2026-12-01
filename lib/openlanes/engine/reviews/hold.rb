@@ -28,13 +28,11 @@ module OpenLanes
         #     when the wait began; nil when no stage says
         # @!attribute [r] round
         #   @return [Integer] the last reviewer's own round
-        # @!attribute [r] heads
-        #   @return [Array<Hash{String => String}, nil>] see {Ballots#heads}
         # @!attribute [r] closed
         #   @return [Array<String>] the pull requests, when none is open any
         #     more and none merged: there is nothing to say the verdict on
-        Held = Data.define(:decision, :since, :round, :heads, :closed) do
-          def initialize(heads: [], closed: [], **rest) = super
+        Held = Data.define(:decision, :since, :round, :closed) do
+          def initialize(closed: [], **rest) = super
 
           # @return [Boolean]
           def closed? = !closed.empty?
@@ -70,7 +68,7 @@ module OpenLanes
           decision = Decision.of(ballots.notes)
           return nil unless decision.approved?
 
-          Held.new(decision:, since: ballots.cast_at, round: ballots.last_round.to_i, heads: ballots.heads, closed:)
+          Held.new(decision:, since: ballots.cast_at, round: ballots.last_round.to_i, closed:)
         end
 
         # A merged pull request is the resync's to archive, and a plan that

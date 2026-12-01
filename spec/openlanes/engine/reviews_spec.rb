@@ -11,6 +11,7 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
   let(:starts) { "research" }
   let(:green) { [{ "name" => "ci", "state" => "SUCCESS", "bucket" => "pass" }] }
   let(:checks) { green }
+  let(:pending_checks) { [{ "name" => "ci", "state" => "PENDING", "bucket" => "pending" }] }
   let(:staff) { agents.find("staff-reviewer") }
   let(:security) { agents.find("security-reviewer") }
   let(:design) { agents.find("design-reviewer") }
@@ -435,10 +436,10 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
 
       before do
         real
-        allow(review).to receive(:call) do |pr:, label:|
+        allow(review).to receive(:call) do |pr:, label:, **rest|
           raise OpenLanes::Error, "gh is down" if label == "review-rejected"
 
-          real.call(pr:, label:)
+          real.call(pr:, label:, **rest)
         end
         allow(OpenLanes::UI).to receive(:log)
       end
@@ -464,6 +465,38 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
         concluded
         expect(labels).to eq(%w[review-rejected])
       end
+
+      # Sent back by the round before the pull request watch looked, a
+      # builder once got the label's name and nothing to act on.
+      context "with an agent that fixes what was rejected" do
+        let(:mail) { OpenLanes::Plans::Mailbox.new(dir: plan.feature.path).messages }
+
+        before do
+          File.write(File.join(agents_dir, "fixer.md"), "---\nname: fixer\nhandles: [rejected]\nadvances_to: ready_for_review\n---\nbody")
+          edit_gh do |data|
+            data["prs"]["1"]["comments"] = [{ "author" => { "login" => "a-person" }, "body" => "The retry loop never ends.", "url" => "https://github.com/example/repo/pull/1#issuecomment-9" }]
+          end
+        end
+
+        it "mails it what the person wrote, and says who was mailed" do
+          aggregate_failures do
+            expect(concluded.note).to eq("review review-approved; rejected: #1 carries review-rejected; mailed fixer")
+            expect(mail.map { [it.from, it.to] }).to eq([%w[github fixer]])
+            expect(mail.first.body).to include("PR #1 was labelled review-rejected on GitHub.", "a-person", "The retry loop never ends.")
+          end
+        end
+
+        it "holds the verdict, and sends nothing back, when the comments cannot be read" do
+          allow(review).to receive(:comments).and_raise(OpenLanes::Error, "gh is down")
+          allow(OpenLanes::UI).to receive(:log)
+
+          aggregate_failures do
+            expect(concluded).to be_held
+            expect(mail).to be_empty
+            expect(labels).to eq(%w[review-in-progress review-rejected])
+          end
+        end
+      end
     end
 
     context "when the pull request is no longer open on GitHub" do
@@ -478,16 +511,31 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
       end
     end
 
-    # A verdict that waited for CI is for the commit it was given on.
-    describe "a round concluded later than it was decided" do
-      subject(:concluded) { reviews.conclude(plan, decision, held: reviews.held(plan)) }
-
+    # A verdict is for the commit it was given on, whether the round is
+    # concluded as the last reviewer signs or after a wait for CI.
+    describe "a round whose pull request moved under it" do
       before do
         decision
         voted("staff-reviewer", verdict)
+        allow(OpenLanes::UI).to receive(:log)
       end
 
       it { is_expected.to eq(decision) }
+
+      # Labels and checks were once read again, by two more calls a minute
+      # for every plan that waited.
+      context "when CI is still pending" do
+        let(:checks) { pending_checks }
+
+        # As it is every minute after the first, which takes
+        # `review-in-progress` off.
+        it "asks GitHub once for all it reads, while it waits" do
+          reviews.conclude(plan, decision)
+          File.write(gh_log, "")
+          concluded
+          expect(gh_calls.map { it.first(2) }).to eq([%w[pr view]])
+        end
+      end
 
       context "when a commit was pushed to the pull request since" do
         before { edit_gh { it["prs"]["1"]["head"] = "deadbee" } }
@@ -499,14 +547,74 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
             expect(labels).to eq(%w[review-in-progress])
           end
         end
+
+        # A branch pushed to in a loop once cost a round per push.
+        it "waits while CI has not answered for the new head: a head is reviewed once CI has run on it" do
+          edit_gh { it["prs"]["1"]["checks"] = pending_checks }
+
+          aggregate_failures do
+            expect(concluded).to be_held
+            expect(concluded.reason).to eq(described_class::Labels::Moved.new(pr: 1))
+            expect(concluded.reason).not_to be_pending
+          end
+        end
+
+        it "rejects when CI is red on the new head, and starts no review of it" do
+          edit_gh { it["prs"]["1"]["checks"] = [{ "name" => "ci", "state" => "FAILURE", "bucket" => "fail" }] }
+          expect(concluded.target).to eq(:rejected)
+        end
       end
 
+      # `gh` failing as a verdict was signed once read as a moved head, and
+      # started the reviewers again every interval.
       context "when the head could not be read as the verdict was given" do
         before do
           state.update { |data| data["stages"].each { it.delete("heads") } }
         end
 
-        it { is_expected.to be_reopened }
+        it "takes the head there is now, says so, and reviews nothing again" do
+          aggregate_failures do
+            expect(concluded).to eq(decision)
+            expect(state.stages.map { it["heads"] }).to eq([{ "1" => "c0ffee1" }])
+            expect(labels).to eq(%w[review-approved])
+            expect(OpenLanes::UI).to have_received(:log).with(a_string_including("head not read as staff-reviewer reviewed"), level: :warn, plan: "031.00")
+          end
+        end
+
+        it "is held on CI while it is pending, as a round whose head is known" do
+          edit_gh { it["prs"]["1"]["checks"] = pending_checks }
+          expect(concluded.reason).to be_pending
+        end
+      end
+    end
+
+    # The start records the head, before the packet is built: a verdict is
+    # for what its reviewer was handed, not for what was there as it signed.
+    describe "the head a verdict is recorded for" do
+      before { state.stage!(agent: "staff-reviewer", round: 1, reset: true, status: "Started", heads: reviews.heads(plan)) }
+
+      it "is the one read as the reviewer began, whatever is there as it signs" do
+        edit_gh { it["prs"]["1"]["head"] = "deadbee" }
+        voted("staff-reviewer", verdict)
+        expect(state.stages.last["heads"]).to eq("1" => "c0ffee1")
+      end
+
+      it "is nothing when GitHub cannot be asked" do
+        allow(review).to receive(:standing).and_raise(OpenLanes::Error, "gh is down")
+        allow(OpenLanes::UI).to receive(:log)
+        expect(reviews.heads(plan)).to be_nil
+      end
+    end
+
+    # A person's `/restart` of a plan under review.
+    describe "#hand_back!" do
+      let(:starts) { "research" }
+      let(:stages) { { "security-reviewer" => "review_stage: 2\n", "design-reviewer" => "review_stage: 2\n" } }
+
+      before { voted("staff-reviewer", "great") }
+
+      it "leaves the later group nothing of the first group's old verdict to start on" do
+        expect { reviews.hand_back!(plan) }.to change { reviews.due?(plan, design) }.from(true).to(false)
       end
     end
 
@@ -590,10 +698,6 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
       it "is nothing for a reviewer that rejected" do
         voted("design-reviewer", "rejected 1/2", round: 2)
         expect(held).to be_nil
-      end
-
-      it "carries the head each verdict was given on" do
-        expect(held.heads).to eq([{ "1" => "c0ffee1" }] * 3)
       end
 
       # A person's `/restart`: nothing moves the folder, and the stages

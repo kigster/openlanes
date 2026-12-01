@@ -29,7 +29,12 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
   let(:github) { instance_double(OpenLanes::Vcs::GitHub) }
   let(:checkout) { instance_double(OpenLanes::Vcs::Worktree::Checkout, branch: "kig/001.00-judged", path: plans_root, dirty?: false) }
   let(:rebased) { OpenLanes::Vcs::Refresh::Outcome.new(kind: :rebased, base: "origin/main", commits: 1) }
-  let(:worktree) { instance_double(OpenLanes::Vcs::Worktree, checkout_for: checkout, refresh: rebased, root: File.dirname(plans_root)) }
+  let(:worktree) { instance_double(OpenLanes::Vcs::Worktree, checkout_for: checkout, refresh: rebased, follow: :current, root: File.dirname(plans_root)) }
+  # The packet every reviewer opens with, built as a run builds it, and
+  # what each reviewer found in it: whose turn, on how many standing
+  # verdicts, and which head's diff.
+  let(:packets) { OpenLanes::Execution::ReviewPacket.new(github:, dir: File.join(File.dirname(plans_root), "packets")) }
+  let(:read) { [] }
   let(:publisher) { instance_double(OpenLanes::Vcs::Publisher) }
 
   let(:limits) { OpenLanes::Engine::Extensions.new(stay: false, auto: false) }
@@ -75,13 +80,29 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
   # Signs `great`, after CI has done what it does while this one reads.
   def reviewer
     lambda { |agent, subject, round: 1, **|
-      started << agent.name
+      opened(agent.name, subject)
       raise OpenLanes::Error, "agent crashed" if mode[:crash]
 
-      ci[:bucket] = during.fetch(agent.name, ci[:bucket])
+      world_moves_under(agent.name)
       sign(agent.name, subject.feature.path, round)
       OpenLanes::Execution::Executor::Result.new(ok: true, note: "completed", up: 0, down: 0, subagents: 0, delegated: 0, seconds: 0.0)
     }
+  end
+
+  # What a reviewer finds as it begins.
+  def opened(name, subject)
+    read << [name, standing_verdicts(subject), packets.call(subject)[/DIFF-OF-\w+/]]
+    started << name
+  end
+
+  # A push, and what CI does, while +name+ reads.
+  def world_moves_under(name)
+    pull[:head] = mode.delete(:pushes) if mode[:pushed_under] == name && mode[:pushes]
+    ci[:bucket] = during.fetch(name, ci[:bucket])
+  end
+
+  def standing_verdicts(subject)
+    OpenLanes::Plans::PlanState.for(subject.feature.path).stages.count { it["verdict"] && !it["handed_back"] }
   end
 
   def sign(name, path, round)
@@ -89,7 +110,7 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
   end
 
   before do
-    [ci, labels, pushes, started, during, stamp, wiring, pull, outage, mode, engine, ticks, script]
+    [ci, labels, pushes, started, during, stamp, wiring, pull, outage, mode, engine, ticks, script, packets, read]
     FileUtils.mkdir_p(agents_dir)
     { "staff-reviewer" => "", "design-reviewer" => "review_stage: 2\n" }.each do |name, stage|
       File.write(File.join(agents_dir, "#{name}.md"),
@@ -104,12 +125,16 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
         prs:   [t.open(7, "[001.00](A) Judged")]
     end
     allow(github).to receive(:checks) { [{ name: "ci", bucket: ci[:bucket] }] }
-    allow(github).to receive(:labels) do
-      raise OpenLanes::Error, "gh: HTTP 502" if outage[:left].positive? && (outage[:left] -= 1)
+    allow(github).to receive(:labels) { labels.dup }
+    # The one read a verdict is checked against. It fails while an outage
+    # lasts, or for as long as fewer reviewers have begun than `blind` says.
+    allow(github).to receive(:standing) do
+      raise OpenLanes::Error, "gh: HTTP 502" if (outage[:left].positive? && (outage[:left] -= 1)) || started.size < mode.fetch(:blind, 0)
 
-      labels.dup
+      { number: 7, open: pull[:open], head: pull[:head], labels: labels.dup, checks: [{ name: "ci", bucket: ci[:bucket] }] }
     end
-    allow(github).to receive(:pull_request) { { number: 7, open: pull[:open], head: pull[:head], labels: labels.dup } }
+    allow(github).to receive(:review_comments).and_return([])
+    allow(github).to receive(:diff) { "diff --git a/x.rb b/x.rb\n+DIFF-OF-#{pull[:head]}\n" }
     allow(github).to receive(:swap_label) { |add:, remove:, **| labels.replace((labels - remove) | [add.name]) }
     allow(github).to receive(:remove_label) { |name:, **| labels.delete(name) }
     # The harness's own push: CI starts again on the rebased head.
@@ -218,7 +243,7 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
 
       it "stays held" do
         aggregate_failures do
-          expect(OpenLanes::UI).to logged("could not label 001.00: gh: HTTP 502")
+          expect(OpenLanes::UI).to logged("could not read the pull requests of 001.00: gh: HTTP 502")
           expect(plan.status.key).to eq(:in_review)
           expect(plan_state.finished).to be_nil
         end
@@ -226,7 +251,7 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
     end
 
     context "when a commit is pushed to the pull request, and its CI goes green" do
-      let(:script) { { 15 => -> { pull[:head] = "bbb2222" }, 20 => -> { ci[:bucket] = "pass" } } }
+      let(:script) { { 15 => -> { pull[:head] = "bbb2222" }, 20 => -> { ci[:bucket] = "pass" }, 32 => -> { ci[:bucket] = "pass" } } }
 
       it "reviews the new head, and does not approve it on the old verdict" do
         aggregate_failures do
@@ -236,8 +261,51 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
         end
       end
 
+      # The second reading once got the first one's packet, and signed the
+      # new head for a diff of the old one.
+      it "gives the second round the diff of the head it signs, in a checkout brought to it" do
+        aggregate_failures do
+          expect(read.map(&:last)).to eq(%w[DIFF-OF-aaa1111 DIFF-OF-aaa1111 DIFF-OF-bbb2222 DIFF-OF-bbb2222])
+          expect(worktree).to have_received(:follow).with(checkout).at_least(:twice)
+          expect(pushes).to eq([[]])
+        end
+      end
+
+      it "starts the later group only on the first one's new verdict" do
+        expect(read.map { it.first(2) }).to eq([["staff-reviewer", 0], ["design-reviewer", 1], ["staff-reviewer", 0], ["design-reviewer", 1]])
+      end
+
       it "applies the second review, given on the new head, once its CI is green" do
         expect([plan_state.finished&.kind, labels]).to eq(["approved", %w[review-approved]])
+      end
+    end
+
+    # One round per head CI has answered for: a branch pushed to in a loop
+    # once cost a round of reviewers per push.
+    context "when the head keeps moving, with CI never done" do
+      let(:script) { (12..38).step(3).to_h { |tick| [tick, -> { pull[:head] = "h#{tick}" }] } }
+
+      it "starts nobody, and says what it waits for" do
+        aggregate_failures do
+          expect(started).to eq(%w[staff-reviewer design-reviewer])
+          expect(OpenLanes::UI).to logged("idle: 001.00 👀 review passed; #7 has a new head, which is reviewed once its CI has run, so review-approved waits")
+          expect(plan_state.finished).to be_nil
+        end
+      end
+    end
+
+    # "Not known" is not "moved": every `gh` failure once started a round.
+    context "when GitHub would not say the head as the reviewers began" do
+      let(:mode) { super().merge(blind: 2) }
+      let(:script) { { 20 => -> { ci[:bucket] = "pass" } } }
+
+      it "takes the head there is at the conclusion, and starts nobody over it" do
+        aggregate_failures do
+          expect(started).to eq(%w[staff-reviewer design-reviewer])
+          expect(OpenLanes::UI).to logged("head not read as staff-reviewer reviewed; taken as it is now")
+          expect(plan_state.stages.map { it["heads"] }).to eq([{ "7" => "aaa1111" }] * 2)
+          expect(plan_state.finished&.kind).to eq("approved")
+        end
       end
     end
 
@@ -269,6 +337,38 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
           expect(plan.status.key).to eq(:in_review)
         end
       end
+    end
+  end
+
+  # A commit lands while the last group reads. The round is concluded as
+  # that group signs, with nothing held in between.
+  describe "a head that moves between two groups of reviewers" do
+    let(:during) { super().merge("design-reviewer" => "pass") }
+    let(:mode) { super().merge(pushed_under: "design-reviewer", pushes: "bbb2222") }
+
+    before { stay }
+
+    it "is not approved on a verdict given for the head before it" do
+      aggregate_failures do
+        expect(OpenLanes::UI).to logged("finished: completed; review review-approved; #7 has a new head since its review; reviewed again")
+        expect(started).to eq(%w[staff-reviewer design-reviewer staff-reviewer design-reviewer])
+        expect(read.last(2).map(&:last)).to eq(%w[DIFF-OF-bbb2222 DIFF-OF-bbb2222])
+        expect(plan_state.finished&.kind).to eq("approved")
+      end
+    end
+  end
+
+  # A person asks for an approved plan to be reviewed again.
+  describe "a round a person restarts" do
+    let(:during) { super().merge("design-reviewer" => "pass") }
+    let(:script) { { 10 => -> { engine[:dispatcher].restart_plan("001.00") } } }
+
+    before { stay }
+
+    # The first group's verdict from before the restart once still counted,
+    # and both groups started in one tick.
+    it "starts the later group only once the first has passed it again" do
+      expect(read.map { it.first(2) }).to eq([["staff-reviewer", 0], ["design-reviewer", 1], ["staff-reviewer", 0], ["design-reviewer", 1]])
     end
   end
 

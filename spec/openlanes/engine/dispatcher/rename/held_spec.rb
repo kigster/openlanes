@@ -6,7 +6,7 @@ require_relative "../desk_context"
 # often, and what it says. The whole round, over real verdicts on disk, is
 # in dispatcher_review_hold_spec.rb.
 RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
-  subject(:step) { described_class.new(desk, approval:) }
+  subject(:step) { described_class.new(desk, approval:, reopening: OpenLanes::Engine::Dispatcher::Rename::Reopening.new(desk)) }
 
   include_context "with a dispatcher desk"
 
@@ -49,8 +49,8 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
       expect(reviews).to have_received(:conclude).once
     end
 
-    it "concludes the round as it was held, so the head it was given on is checked" do
-      expect(reviews).to have_received(:conclude).with(an_object_having_attributes(feature: plan.feature), passing, held:)
+    it "concludes the round as it was held" do
+      expect(reviews).to have_received(:conclude).with(an_object_having_attributes(feature: plan.feature), passing)
     end
 
     it "says so once, and keeps it on the idle line" do
@@ -203,8 +203,27 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
     it "says so, and wakes the run to start them" do
       aggregate_failures do
         expect(OpenLanes::UI).to have_received(:log)
-          .with("review review-approved; #7 has a new head since its review; reviewed again", plan: "001.00")
+          .with("review review-approved; #7 has a new head since its review; reviewed again", level: :warn, plan: "001.00")
         expect(desk.wake).to be(true)
+      end
+    end
+  end
+
+  # One round per head CI has answered for.
+  context "when the new head's CI has not run" do
+    let(:note) { "👀 review passed; #7 has a new head, which is reviewed once its CI has run, so review-approved waits" }
+
+    before do
+      allow(reviews).to receive(:conclude).and_return(passing.held(labels::Moved.new(pr: 7)))
+      allow(reviews).to receive(:reopen!)
+      2.times { step.call }
+    end
+
+    it "starts nobody, and says what it waits for" do
+      aggregate_failures do
+        expect(reviews).not_to have_received(:reopen!)
+        expect(OpenLanes::UI).to have_received(:log).with(note, level: :warn, plan: "001.00").once
+        expect(desk.verifying).to eq("001.00" => note)
       end
     end
   end

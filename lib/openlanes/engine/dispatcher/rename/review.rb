@@ -11,9 +11,11 @@ module OpenLanes
         class Review < Step
           # @param desk [Desk]
           # @param advance [Advance] takes the round on once the reviewers ruled
-          def initialize(desk, advance:)
+          # @param reopening [Reopening] opens a round given on another head again
+          def initialize(desk, advance:, reopening:)
             super(desk)
             @advance = advance
+            @reopening = reopening
           end
 
           # @param round [Completed]
@@ -24,11 +26,18 @@ module OpenLanes
             # Reviewers still to speak, or CI still to answer ({Held}): the
             # plan stays 👀 either way, and this reviewer is done.
             return base.with(status: "Completed", note: "#{base.note}; #{decision.note}") if decision.pending? || decision.held?
+            return reopened(round, decision) if decision.reopened?
 
             @advance.call(round.with(base: base.with(note: "#{base.note}; #{decision.note}")), decision.target)
           end
 
           private
+
+          # The last reviewer signed a head an earlier one never read.
+          def reopened(round, decision)
+            note = @reopening.call(round.ordinal, round.subject, decision)
+            round.base.with(status: "Completed", note: "#{round.base.note}; #{note}")
+          end
 
           # @return [OpenLanes::Engine::Reviews::Decision, nil] nil when the note reports no verdict
           def decided(round)

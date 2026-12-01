@@ -25,7 +25,8 @@ module OpenLanes
         #   everybody who gave a verdict in this visit, for a plan whose
         #   reviewers cannot be routed any more
         def initialize(subject, names = nil)
-          data = Plans::PlanState.for(subject.feature.path).read
+          @state = Plans::PlanState.for(subject.feature.path)
+          data = @state.read
           @moves = data["moves"].to_i
           stages = data["stages"]
           first = stages.index { cast?(it) }
@@ -40,9 +41,30 @@ module OpenLanes
         def last_round = @stages.last&.fetch("round", nil)
 
         # @return [Array<Hash{String => String}, nil>] the head of each open
-        #   pull request, by number, as each verdict was given; nil for one
-        #   whose head could not be read then
+        #   pull request, by number, as each reviewer began to read it; nil
+        #   for one whose head nobody could read
         def heads = @stages.map { it["heads"] }
+
+        # Gives the verdicts whose head is not known the one the pull
+        # requests have now, on disk as well, so that it is asked once and
+        # then stands. "Not known" is not "moved": GitHub did not answer as
+        # the reviewer began, or the verdict is older than the record, and
+        # reading that as a new head started a whole round of reviewers
+        # every time `gh` failed. What it cannot tell is a push made between
+        # that reviewer's reading and this moment.
+        #
+        # @param heads [Hash{String => String}] by pull request number, as
+        #   GitHub has them now
+        # @return [Array<String>] the reviewers whose verdict was given one
+        def adopt!(heads)
+          unknown = @stages.select { it["heads"].nil? }
+          return [] if unknown.empty? || heads.empty?
+
+          @state.update do |data|
+            data["stages"].each { |kept| kept["heads"] = heads if unknown.any? { same?(it, kept) } }
+          end
+          unknown.each { it["heads"] = heads }.map { it["agent"] }
+        end
 
         # @return [Time, nil] when the last of them was at work; nil when no
         #   stage says
@@ -53,6 +75,9 @@ module OpenLanes
         end
 
         private
+
+        # @return [Boolean] whether both are one reviewer's one round of this visit
+        def same?(one, other) = cast?(other) && %w[agent round started_at].all? { one[it] == other[it] }
 
         # @return [Boolean] whether the stage holds a verdict of this visit
         def cast?(stage) = !stage["verdict"].nil? && stage["review"] == @moves && !stage["handed_back"]

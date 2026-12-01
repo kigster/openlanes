@@ -61,6 +61,24 @@ module OpenLanes
           def to_s = "##{pr} is no longer open on GitHub"
         end
 
+        # A pull request got a new head under a passing review, and CI has
+        # not answered for that head yet. Nobody reads it again until CI
+        # has: a branch pushed to in a loop once cost a whole review round
+        # per push.
+        #
+        # @!attribute [r] pr
+        #   @return [Integer]
+        Moved = Data.define(:pr) do
+          # @return [Boolean] false: the wait is for a review, not a label
+          def pending? = false
+
+          # @return [Boolean]
+          def unasked? = false
+
+          # @return [String]
+          def to_s = "##{pr} has a new head, which is reviewed once its CI has run"
+        end
+
         # @param review [Vcs::Review, nil] nil in a run that publishes
         #   nothing, which has no pull request to label
         def initialize(review)
@@ -72,13 +90,15 @@ module OpenLanes
         #
         # @param subject [Plans::Subject]
         # @param labels [Array<Plans::ReviewLabel>]
+        # @param standing [Array<Vcs::Review::Standing>] the pull requests as
+        #   {#standing} just read them, which are then not read again
         # @return [Refusal, Unasked, nil] why a label did not go on; nil
         #   when every one did
-        def put(subject, labels)
+        def put(subject, labels, standing: [])
           return if @review.nil?
 
           pulls(subject).each do |pull|
-            refused = refusal(pull, labels) and return refused
+            refused = refusal(pull, labels, known(pull, standing)) and return refused
           end
           nil
         rescue Error => e
@@ -105,12 +125,25 @@ module OpenLanes
           standing.to_h { [it.pr.to_s, it.head] } unless standing.is_a?(Unasked) || standing.empty?
         end
 
+        # What people wrote on one pull request.
+        #
         # @param subject [Plans::Subject]
+        # @param number [Integer]
+        # @return [Array<Hash>, Unasked] see {Vcs::Review#comments}
+        def comments(subject, number)
+          pull = pulls(subject).find { number_of(it) == number }
+          @review.comments(pr: pull&.url || number)
+        rescue Error => e
+          unasked(subject, "could not read the comments on ##{number} of", e)
+        end
+
+        # @param subject [Plans::Subject]
+        # @param standing [Array<Vcs::Review::Standing>] as {#put}
         # @return [void] `review-in-progress` off every open pull request
-        def finish(subject)
+        def finish(subject, standing: [])
           return if @review.nil?
 
-          pulls(subject).each { @review.finish(pr: it.url || it.number) }
+          pulls(subject).each { @review.finish(pr: it.url || it.number, standing: known(it, standing)) }
           nil
         rescue Error => e
           unasked(subject, "could not take #{Plans::ReviewLabel::IN_PROGRESS} off", e)
@@ -129,13 +162,23 @@ module OpenLanes
           Unasked.new(reason: error.message.lines.first.to_s.strip)
         end
 
+        # @return [Integer]
+        def number_of(pull) = pull.number.to_s.delete("#").to_i
+
+        # @return [Vcs::Review::Standing, nil] +pull+ as it was just read
+        def known(pull, standing) = standing.find { it.pr == number_of(pull) }
+
         # @param pull [Plans::PullRequest]
         # @param labels [Array<Plans::ReviewLabel>]
+        # @param standing [Vcs::Review::Standing, nil]
         # @return [Refusal, nil] why the first refused label was refused
-        def refusal(pull, labels)
+        def refusal(pull, labels, standing)
           labels.each do |label|
-            result = @review.call(pr: pull.url || pull.number, label: label.name)
+            result = @review.call(pr: pull.url || pull.number, label: label.name, standing:)
             return Refusal.new(pr: result.pr, reason: result.reason, ci: result.ci) if result.refused?
+
+            # The label just changed what the pull request carries.
+            standing = nil
           end
           nil
         end
