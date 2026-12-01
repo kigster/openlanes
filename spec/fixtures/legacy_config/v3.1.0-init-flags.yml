@@ -1,0 +1,5 @@
+project: Corner Shop
+lane: plan
+frontend: false
+jobs: 4
+desired_codebase_quality: mvp

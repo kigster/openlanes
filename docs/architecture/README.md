@@ -90,7 +90,7 @@ classDiagram
   OpenLanes__CLI ..> OpenLanes__Uml : 2
   OpenLanes__CLI ..> OpenLanes__Vcs : 7
   OpenLanes__CLI ..> OpenLanes__Web : 16
-  OpenLanes__Config ..> OpenLanes : 4
+  OpenLanes__Config ..> OpenLanes : 6
   OpenLanes__Config ..> OpenLanes__Adapters : 1
   OpenLanes__Config ..> OpenLanes__Agents : 2
   OpenLanes__Config ..> OpenLanes__Apps : 1
@@ -188,7 +188,7 @@ classDiagram
   OpenLanes__Presentation ..> OpenLanes__UI : 3
   OpenLanes__Setup ..> OpenLanes : 6
   OpenLanes__Setup ..> OpenLanes__Adapters : 2
-  OpenLanes__Setup ..> OpenLanes__Config : 4
+  OpenLanes__Setup ..> OpenLanes__Config : 5
   OpenLanes__Setup ..> OpenLanes__Live : 2
   OpenLanes__Setup ..> OpenLanes__UI : 2
   OpenLanes__Skills ..> OpenLanes : 1
