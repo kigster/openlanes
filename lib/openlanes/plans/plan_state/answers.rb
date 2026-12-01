@@ -36,23 +36,36 @@ module OpenLanes
           blocks.each_with_index.max_by { |(at, _), i| [at, i] }&.first&.last
         end
 
-        # The `Blocked` signature on the block that is open now: the latest
-        # one, while no round has started since. A round that started after
-        # it says that block was answered and the plan went back to work, so
-        # whatever blocks the plan now is a block nobody signed: the
-        # arbitrator's cap ruling, or a `blocked.md` written by hand. Read as
-        # the open block's, the old signature aged a plan blocked today by
-        # weeks, and it was deferred or bombed on its first tick (issue 300).
+        # Where the time a drain last retired `blocked.md` is kept.
+        UNBLOCKED = "unblocked_at"
+
+        # A drain retired the plan's `blocked.md`: whatever block was open is
+        # closed. Written by the drain because nothing else says so: it starts
+        # no round, and the plan may sit idle long after ({#open_block}).
         #
-        # Derived from the two records `state.json` already keeps, so nothing
-        # has to remember to write a third when a block opens.
+        # @param at [Time]
+        # @return [Time]
+        def unblocked!(at)
+          update { |data| data[UNBLOCKED] = at.utc.iso8601 }
+          at
+        end
+
+        # The `Blocked` signature on the block that is open now: the latest
+        # one, while nothing has closed it since. A round that started after
+        # it, or a drain that retired `blocked.md` after it, says that block
+        # was answered, so whatever blocks the plan now is a block nobody
+        # signed: the arbitrator's cap ruling, or a `blocked.md` written by
+        # hand. Read as the open block's, the old signature aged a plan
+        # blocked today by weeks, and it was deferred or bombed on its first
+        # tick (issue 300).
         #
         # @return [Hash, nil] the signature; nil when the open block is unsigned
         def open_block
           data = read
           signed = data["signatures"].rfind { it["status"] == "Blocked" } or return nil
           at = parse_time(signed["at"])
-          signed unless data["stages"].any? { it["started_at"] && parse_time(it["started_at"]) > at }
+          closed = data["stages"].filter_map { it["started_at"] } + [data[UNBLOCKED]].compact
+          signed unless closed.any? { parse_time(it) > at }
         end
 
         private

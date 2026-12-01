@@ -230,10 +230,27 @@ module OpenLanes
           record_journal(subject, update, kept)
           forward.call(update)
         end
+        close_block(subject, result)
         retire_aging(subject, result)
         result
       rescue StandardError => e
         [false, "#{e.class}: #{e.message.lines.first.to_s.strip}"]
+      end
+
+      # The drain is the one event that ends a block without starting a
+      # round, so it says so itself. Unrecorded, the `Blocked` signature it
+      # answered went on reading as the open block's: a plan drained by
+      # `openlanes unblock` and stopped weeks later by a block nobody signed
+      # was aged from the old signature, and deferred on its first tick.
+      #
+      # @param subject [OpenLanes::Plans::Subject]
+      # @param result [Object] what the executor returned; ok when it says so
+      # @return [void]
+      def close_block(subject, result)
+        ok, = result
+        Plans::PlanState.for(subject.feature.path).unblocked! if ok && !subject.file?("blocked.md")
+      rescue SystemCallError, OpenLanes::Error => e
+        UI.log("block not closed in state.json: #{e.message}", level: :warn, **log_fields(subject))
       end
 
       # A plan the aging sweep deferred named this drain as its trigger, so

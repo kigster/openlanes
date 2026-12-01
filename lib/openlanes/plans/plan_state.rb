@@ -111,6 +111,13 @@ module OpenLanes
         section(:signatures).sign!(Signature.new(agent:, round:, status:, note:, next_agent:, at:))
       end
 
+      # A drain retired the plan's `blocked.md`, closing the block that was open.
+      #
+      # @param at [Time]
+      # @return [Time]
+      # @see Answers#unblocked!
+      def unblocked!(at: Time.now) = section(:answers).unblocked!(at)
+
       # Append one message and give it the next number.
       #
       # @param from [String]

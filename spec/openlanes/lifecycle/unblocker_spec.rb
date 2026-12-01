@@ -200,6 +200,37 @@ RSpec.describe OpenLanes::Lifecycle::Unblocker, :tree do
       end
     end
 
+    # The drain is the only thing that knows the block is over: it starts
+    # no round, so without this the old `Blocked` signature went on reading
+    # as the open block's, and aged whatever stopped the plan next.
+    context "with a block somebody signed" do
+      let(:state) { OpenLanes::Plans::PlanState.for(subject_plan.feature.path) }
+
+      before { state.sign!(agent: "backend-coder", round: 1, status: "Blocked", note: "x", at: Time.now - (30 * 86_400)) }
+
+      it "closes the block it retires, so the signature is no longer the open one" do
+        drained
+
+        expect(state.open_block).to be_nil
+      end
+
+      it "leaves it open when the agent retired nothing" do
+        described_class.new(tree:, agent:, executor:, commit: true).drain(subject_plan)
+
+        expect(state.open_block).to include("agent" => "backend-coder")
+      end
+
+      it "leaves it open when the agent failed" do
+        failing = lambda { |_a, s, **|
+          FileUtils.rm_f(File.join(s.feature.path, "blocked.md"))
+          [false, "died"]
+        }
+        described_class.new(tree:, agent:, executor: failing, commit: true).drain(subject_plan)
+
+        expect(state.open_block).to include("agent" => "backend-coder")
+      end
+    end
+
     # Issue 168: the sweep's 💤 named its trigger as this very drain, and the
     # note outlived it, so the folder never left 💤.
     context "with a plan the aging sweep deferred" do

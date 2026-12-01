@@ -48,6 +48,24 @@ RSpec.describe OpenLanes::Plans::PlanState::Answers, :tree do
       expect(section.open_block).to be_nil
     end
 
+    # A drain starts no round, so nothing else on record says the block it
+    # retired is closed: the plan may sit idle for weeks before a block
+    # nobody signs stops it again.
+    it "is nil once a drain retired the block that signature opened" do
+      sign(at)
+      section.unblocked!(at + 3600)
+
+      expect(section.open_block).to be_nil
+    end
+
+    it "is a signature made after the last drain" do
+      sign(at)
+      section.unblocked!(at + 3600)
+      sign(at + 7200)
+
+      expect(section.open_block).to include("at" => (at + 7200).iso8601)
+    end
+
     it "is nil for a plan nobody ever signed Blocked" do
       document.update { it["signatures"] << { "agent" => "planner", "status" => "Completed", "at" => at.iso8601 } }
 
