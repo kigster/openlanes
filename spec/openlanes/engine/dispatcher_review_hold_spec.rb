@@ -20,6 +20,10 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
   let(:labels) { [] }
   let(:pushes) { [] }
   let(:started) { [] }
+  # The pull request as GitHub has it, and whether `gh` answers at all.
+  let(:pull) { { open: true, head: "aaa1111" } }
+  let(:outage) { { left: 0 } }
+  let(:mode) { { crash: false } }
   # What CI does while each reviewer reads, by name.
   let(:during) { { "staff-reviewer" => "pass" } }
   let(:github) { instance_double(OpenLanes::Vcs::GitHub) }
@@ -31,6 +35,18 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
   let(:limits) { OpenLanes::Engine::Extensions.new(stay: false, auto: false) }
   let(:wiring) do
     { tree:, agents:, isolation: :worktree, jobs: 2, worktree:, publisher:, state:, sleeper: ->(_) {}, extensions: limits, rounds: 1 }
+  end
+
+  let(:engine) { {} }
+  let(:ticks) { [] }
+  let(:script) { {} }
+  let(:sleeper) do
+    lambda { |_|
+      ticks << 1
+      script[ticks.size]&.call
+      OpenLanes::Execution::Control.quit! if ticks.size >= 40
+      Thread.pass
+    }
   end
 
   def plan = tree.reload.find(OpenLanes::Plans::Ordinal.parse("001.00"))
@@ -46,19 +62,34 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
   # A new engine each time, as a restart is: nothing is carried in memory.
   def run = OpenLanes::Engine::Runner.new(**wiring, executor: reviewer, reviews:).call
 
+  # One engine that stays up, as `openlanes start` does. The script is what
+  # the world does before a tick, by its number; the run quits after 40.
+  def stay
+    OpenLanes::Engine::Runner.new(**wiring, sleeper:, stay: true, rescan: 5, executor: reviewer, reviews:).call { engine[:dispatcher] = it }
+  ensure
+    OpenLanes::Execution::Control.reset!
+  end
+
+  def logged(text) = have_received(:log).with(a_string_including(text), any_args)
+
   # Signs `great`, after CI has done what it does while this one reads.
   def reviewer
     lambda { |agent, subject, round: 1, **|
       started << agent.name
+      raise OpenLanes::Error, "agent crashed" if mode[:crash]
+
       ci[:bucket] = during.fetch(agent.name, ci[:bucket])
-      OpenLanes::Plans::Ledger.append(File.join(subject.feature.path, "pull-requests.md"),
-        "> [#{stamp}] [ agent: #{agent.name}   status: Completed, round #{round} (great) ]")
+      sign(agent.name, subject.feature.path, round)
       OpenLanes::Execution::Executor::Result.new(ok: true, note: "completed", up: 0, down: 0, subagents: 0, delegated: 0, seconds: 0.0)
     }
   end
 
+  def sign(name, path, round)
+    OpenLanes::Plans::Ledger.append(File.join(path, "pull-requests.md"), "> [#{stamp}] [ agent: #{name}   status: Completed, round #{round} (great) ]")
+  end
+
   before do
-    [ci, labels, pushes, started, during, stamp, wiring]
+    [ci, labels, pushes, started, during, stamp, wiring, pull, outage, mode, engine, ticks, script]
     FileUtils.mkdir_p(agents_dir)
     { "staff-reviewer" => "", "design-reviewer" => "review_stage: 2\n" }.each do |name, stage|
       File.write(File.join(agents_dir, "#{name}.md"),
@@ -73,7 +104,12 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
         prs:   [t.open(7, "[001.00](A) Judged")]
     end
     allow(github).to receive(:checks) { [{ name: "ci", bucket: ci[:bucket] }] }
-    allow(github).to receive(:labels) { labels.dup }
+    allow(github).to receive(:labels) do
+      raise OpenLanes::Error, "gh: HTTP 502" if outage[:left].positive? && (outage[:left] -= 1)
+
+      labels.dup
+    end
+    allow(github).to receive(:pull_request) { { number: 7, open: pull[:open], head: pull[:head], labels: labels.dup } }
     allow(github).to receive(:swap_label) { |add:, remove:, **| labels.replace((labels - remove) | [add.name]) }
     allow(github).to receive(:remove_label) { |name:, **| labels.delete(name) }
     # The harness's own push: CI starts again on the rebased head.
@@ -146,6 +182,118 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
       aggregate_failures do
         expect(plan.status.key).to eq(:rejected)
         expect(labels).to eq(%w[review-rejected])
+      end
+    end
+  end
+
+  # What the reviewer of #313 found: everything that can happen to a pull
+  # request while its verdict waits, in the engine that is waiting.
+  describe "a held verdict, while the engine stays up" do
+    let(:during) { super().merge("design-reviewer" => "pending") }
+
+    before do
+      stub_const("OpenLanes::Engine::Dispatcher::Rename::Held::PACE", 0)
+      stay
+    end
+
+    context "when `gh` fails once, as CI turns red" do
+      let(:script) do
+        { 14 => lambda {
+          ci[:bucket] = "fail"
+          outage[:left] = 1
+        } }
+      end
+
+      it "approves nothing on the failure, and rejects once GitHub answers" do
+        aggregate_failures do
+          expect(OpenLanes::UI).not_to logged("approved, awaiting merge")
+          expect(plan.status.key).to eq(:rejected)
+          expect(plan_state.finished).to be_nil
+        end
+      end
+    end
+
+    context "when `gh` fails once, with CI still pending" do
+      let(:script) { { 14 => -> { outage[:left] = 1 } } }
+
+      it "stays held" do
+        aggregate_failures do
+          expect(OpenLanes::UI).to logged("could not label 001.00: gh: HTTP 502")
+          expect(plan.status.key).to eq(:in_review)
+          expect(plan_state.finished).to be_nil
+        end
+      end
+    end
+
+    context "when a commit is pushed to the pull request, and its CI goes green" do
+      let(:script) { { 15 => -> { pull[:head] = "bbb2222" }, 20 => -> { ci[:bucket] = "pass" } } }
+
+      it "reviews the new head, and does not approve it on the old verdict" do
+        aggregate_failures do
+          expect(OpenLanes::UI).to logged("#7 has a new head since its review; reviewed again")
+          expect(started).to eq(%w[staff-reviewer design-reviewer staff-reviewer design-reviewer])
+          expect(plan_state.stages.map { it["heads"] }.uniq).to eq([{ "7" => "aaa1111" }, { "7" => "bbb2222" }])
+        end
+      end
+
+      it "applies the second review, given on the new head, once its CI is green" do
+        expect([plan_state.finished&.kind, labels]).to eq(["approved", %w[review-approved]])
+      end
+    end
+
+    context "when a person labels it review-rejected, and CI goes green" do
+      let(:script) { { 15 => -> { labels.replace(%w[review-rejected]) }, 20 => -> { ci[:bucket] = "pass" } } }
+
+      it "sends the plan back, and leaves the person's label on" do
+        aggregate_failures do
+          expect(plan.status.key).to eq(:rejected)
+          expect(labels).to eq(%w[review-rejected])
+          expect(plan_state.finished).to be_nil
+        end
+      end
+    end
+
+    context "when the pull request is recorded as closed" do
+      let(:note) { "👀 review passed, but #7 is closed: nothing to label, and the plan stays 👀 until a pull request is open" }
+      let(:script) do
+        { 15 => lambda {
+          file = File.join(plan.feature.path, "pull-requests.md")
+          File.write(file, File.read(file).sub("Open 🟡", "Closed 🔴"))
+        } }
+      end
+
+      it "says so, and keeps saying it on the idle line" do
+        aggregate_failures do
+          expect(OpenLanes::UI).to have_received(:log).with(note, level: :warn, plan: "001.00").once
+          expect(OpenLanes::UI).to logged("idle: 001.00 #{note}")
+          expect(plan.status.key).to eq(:in_review)
+        end
+      end
+    end
+  end
+
+  # An approved plan rests at 👀. A person asks for it to be reviewed again,
+  # and the reviewer that starts dies before it says anything.
+  describe "a round reopened after its approval" do
+    let(:during) { super().merge("design-reviewer" => "pass") }
+    let(:script) do
+      { 10 => lambda {
+        mode[:crash] = true
+        ci[:bucket] = "fail"
+        engine[:dispatcher].restart_plan("001.00")
+      } }
+    end
+
+    before do
+      stub_const("OpenLanes::Engine::Dispatcher::Rename::Held::PACE", 0)
+      stay
+    end
+
+    it "is not concluded on the verdicts from before it was reopened" do
+      aggregate_failures do
+        expect(started).to eq(%w[staff-reviewer design-reviewer staff-reviewer])
+        expect(plan.status.key).to eq(:in_review)
+        expect(OpenLanes::UI).not_to logged("sent back")
       end
     end
   end

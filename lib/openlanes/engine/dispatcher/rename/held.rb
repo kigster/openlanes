@@ -9,6 +9,12 @@ module OpenLanes
         # stays 👀, and on each later tick this asks again, until CI is green
         # and the passing label goes on, or red and the plan goes back.
         #
+        # A round is concluded on what GitHub says at that moment, and on
+        # nothing GitHub did not say ({Reviews::Conclusion}): a pull request
+        # that could not be read stays held, one a person labelled
+        # `review-rejected` goes back as under red CI, and one that got a new
+        # head has its review read again, as after a person's `/restart`.
+        #
         # Nothing about a held round is kept here. {Reviews#held} reads it
         # off `state.json`, so an engine started while CI was still running
         # concludes the round the engine before it counted. What is kept is
@@ -31,7 +37,8 @@ module OpenLanes
             super(desk)
             @approval = approval
             @pace = Hash.new { |paces, ordinal| paces[ordinal] = Steps::Interval.new(PACE) }
-            @waiting = Set.new
+            @notes = Notes.new(desk)
+            @parked = Set.new
           end
 
           # One pass over the plans nothing else is touching.
@@ -52,7 +59,9 @@ module OpenLanes
           # The tree the run holds answers whether there is anything to ask,
           # every tick; GitHub is asked at {PACE}.
           def look(ordinal, subject)
-            return forget(ordinal) unless runner.reviews.held(subject)
+            held = runner.reviews.held(subject) or return forget(ordinal)
+            return @notes.closed(ordinal, held) if held.closed?
+            return if parked?(ordinal, subject)
 
             conclude(ordinal) if @pace[ordinal].due?
           rescue OpenLanes::Error => e
@@ -64,16 +73,30 @@ module OpenLanes
             reviews = runner.reviews
             subject = fresh_by(ordinal)
             held = subject && reviews.held(subject) or return forget(ordinal)
-            decision = reviews.conclude(subject, held.decision)
-            decision.held? ? waits(ordinal, held, decision) : concluded(ordinal, subject, held, decision)
+            decision = reviews.conclude(subject, held.decision, held:)
+            return @notes.waiting(ordinal, decision, stalled: reviews.stalled?(held)) if decision.held?
+
+            decision.reopened? ? reopened(ordinal, subject, decision) : concluded(ordinal, subject, held, decision)
           end
 
           def concluded(ordinal, subject, held, decision)
-            note = decision.target == :approved ? approved(ordinal, subject, held) : sent_back(ordinal, subject)
-            return stuck(ordinal, decision.note) if note.nil?
+            note = decision.approved? ? approved(ordinal, subject, held) : sent_back(ordinal, subject)
+            return park(ordinal, decision) if note.nil?
 
+            done(ordinal, "#{decision.note}; #{note}")
+          end
+
+          # The verdicts were given on another head: nobody's round counts
+          # any more, on disk or in this run, and the reviewers start again.
+          def reopened(ordinal, subject, decision)
+            runner.reviews.reopen!(subject)
+            forget_plan(ordinal)
+            done(ordinal, "#{decision.note}; reviewed again")
+          end
+
+          def done(ordinal, note)
             forget(ordinal)
-            UI.log("#{decision.note}; #{note}", plan: ordinal)
+            UI.log(note, plan: ordinal)
             wake!
           end
 
@@ -84,8 +107,8 @@ module OpenLanes
             outcome.note
           end
 
-          # CI came back red under a passing review: the reviewers judged
-          # code CI has failed, and {Reviews#conclude} has labelled it so.
+          # The round came to a rejection after all: CI came back red under
+          # it, or a person labelled the pull request `review-rejected`.
           #
           # @return [String, nil] nil when the folder may not go back
           def sent_back(ordinal, subject)
@@ -97,39 +120,28 @@ module OpenLanes
             "sent back"
           end
 
-          # Said when it changes, and kept on the run's idle line while it lasts.
-          def waits(ordinal, held, decision)
-            stalled = runner.reviews.stalled?(held)
-            label = decision.verdict.names.join(" + ")
-            note = "👀 review passed; waiting on CI before #{label} goes on"
-            if stalled
-              note = "👀 review passed, and CI has been pending for more than ci_pending_hours (#{Config::FILE}); " \
-                     "re-run or cancel the stuck checks on GitHub, and #{label} goes on once CI settles"
-            end
-            say(ordinal, note, level: stalled ? :warn : :info)
+          # The pull request says rejected and the folder cannot follow it,
+          # which is a person's to put right. Said once, and GitHub is not
+          # asked about the plan again until the folder may go back: asked at
+          # every {PACE}, it was relabelled `review-rejected` every minute
+          # for as long as the engine ran.
+          def park(ordinal, decision)
+            @parked << ordinal
+            @notes.stuck(ordinal, decision)
           end
 
-          # The pull request says rejected and the folder cannot follow it:
-          # a person's to put right, and asked again at the next try.
-          def stuck(ordinal, note) = say(ordinal, "#{note}; 🔴 is not justified, so the plan stays 👀", level: :warn)
+          # @return [Boolean] whether the plan is still where {#park} left it
+          def parked?(ordinal, subject)
+            return false unless @parked.include?(ordinal)
+            return true unless subject.machine.may?(:rejected)
 
-          def say(ordinal, note, level:)
-            @waiting << ordinal
-            verifying[ordinal] = note
-            return if said_verifying[ordinal] == note
-
-            said_verifying[ordinal] = note
-            UI.log(note, level:, plan: ordinal)
+            @parked.delete(ordinal)
+            false
           end
 
-          # Only what this step put on the idle line comes off it: a plan at
-          # 🧪 has a wait of its own there, which is {Rulings}'s.
           def forget(ordinal)
-            return unless @waiting.delete?(ordinal)
-
-            @pace.delete(ordinal)
-            verifying.delete(ordinal)
-            said_verifying.delete(ordinal)
+            @parked.delete(ordinal)
+            @pace.delete(ordinal) if @notes.forget(ordinal)
           end
         end
       end

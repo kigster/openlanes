@@ -14,7 +14,8 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
   let(:reviews) { instance_double(OpenLanes::Engine::Reviews, stalled?: false) }
   let(:passing) { OpenLanes::Engine::Reviews::Decision.of("staff-reviewer" => "great") }
   let(:held) { OpenLanes::Engine::Reviews::Hold::Held.new(decision: passing, since: Time.now, round: 1) }
-  let(:waiting) { passing.with(target: :held, note: "review review-approved; held: #7 CI pending") }
+  let(:labels) { OpenLanes::Engine::Reviews::Labels }
+  let(:waiting) { passing.held(labels::Refusal.new(pr: 7, reason: "CI pending", ci: :pending)) }
   let(:wait_note) { "👀 review passed; waiting on CI before review-approved goes on" }
 
   before do
@@ -46,6 +47,10 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
 
     it "asks GitHub once, however often the loop ticks" do
       expect(reviews).to have_received(:conclude).once
+    end
+
+    it "concludes the round as it was held, so the head it was given on is checked" do
+      expect(reviews).to have_received(:conclude).with(an_object_having_attributes(feature: plan.feature), passing, held:)
     end
 
     it "says so once, and keeps it on the idle line" do
@@ -100,18 +105,124 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
   end
 
   context "when CI came back red" do
-    let(:rejected) { passing.with(target: :rejected, note: "review review-approved; rejected: #7 CI is red") }
+    let(:rejected) { passing.rejected("#7 CI is red") }
+    let(:stuck) { "review review-approved; rejected: #7 CI is red; 🔴 is not justified, so the plan stays 👀" }
 
-    before { allow(reviews).to receive(:conclude).and_return(rejected) }
+    before do
+      stub_const("#{described_class}::PACE", 0)
+      allow(reviews).to receive(:conclude).and_return(rejected)
+    end
 
     # 🟡 has no edge to 🔴, as a folder missing what 🔴 requires has none.
     it "says so, and leaves the plan where it is, when the folder may not go back" do
       step.call
 
       aggregate_failures do
-        expect(OpenLanes::UI).to have_received(:log)
-          .with("review review-approved; rejected: #7 CI is red; 🔴 is not justified, so the plan stays 👀", level: :warn, plan: "001.00")
+        expect(OpenLanes::UI).to have_received(:log).with(stuck, level: :warn, plan: "001.00")
         expect(tree.reload.subjects.first.status.key).to eq(:building)
+      end
+    end
+
+    # Concluding labels the pull request, so asking at every interval put
+    # `review-rejected` on it once a minute for as long as the engine ran.
+    it "asks GitHub once about a plan that may not go back, and says so once" do
+      3.times { step.call }
+
+      aggregate_failures do
+        expect(reviews).to have_received(:conclude).once
+        expect(OpenLanes::UI).to have_received(:log).with(stuck, level: :warn, plan: "001.00").once
+        expect(desk.verifying).to eq("001.00" => stuck)
+      end
+    end
+
+    context "when the folder is put right" do
+      def parked = tree.reload.subjects.find { it.feature.ordinal.to_s == "002.00" }
+
+      before do
+        plans { |t| t.plan "002.00", :in_review, "parked", files: { "spec.md" => spec_body }, prs: [t.open(9, "Parked")] }
+        allow(reviews).to receive(:held) { held if it.feature.ordinal.to_s == "002.00" }
+        2.times { step.call }
+        File.write(File.join(parked.feature.path, "plan.md"), "# Plan\n\n## Unit 1\n")
+        step.call
+      end
+
+      it "asks again, and sends the plan back" do
+        aggregate_failures do
+          expect(reviews).to have_received(:conclude).twice
+          expect(parked.status.key).to eq(:rejected)
+          expect(OpenLanes::UI).to have_received(:log).with("review review-approved; rejected: #7 CI is red; sent back", plan: "002.00")
+        end
+      end
+    end
+  end
+
+  # Item 1 of the review of #313: nothing is concluded from no answer.
+  context "when GitHub could not be asked" do
+    let(:unasked) { passing.held(labels::Unasked.new(reason: "gh: HTTP 502")) }
+    let(:note) { "👀 review passed; GitHub could not be asked (gh: HTTP 502), so review-approved waits" }
+
+    before do
+      stub_const("#{described_class}::PACE", 0)
+      allow(reviews).to receive(:conclude).and_return(unasked)
+      allow(approval).to receive(:settle)
+      2.times { step.call }
+    end
+
+    it "approves nothing, and asks again at the next interval" do
+      aggregate_failures do
+        expect(approval).not_to have_received(:settle)
+        expect(reviews).to have_received(:conclude).twice
+      end
+    end
+
+    it "says so once, as a warning, and keeps it on the idle line" do
+      aggregate_failures do
+        expect(OpenLanes::UI).to have_received(:log).with(note, level: :warn, plan: "001.00").once
+        expect(desk.verifying).to eq("001.00" => note)
+      end
+    end
+  end
+
+  context "when the pull request has a new head" do
+    before do
+      allow(reviews).to receive(:conclude).and_return(passing.reopened("#7 has a new head since its review"))
+      allow(reviews).to receive(:reopen!)
+      desk.remember("001.00", "staff-reviewer", :in_review, "Completed", 1)
+      desk.finished_plans << "001.00"
+      step.call
+    end
+
+    it "hands the reviewers' rounds back, on disk and in this run" do
+      aggregate_failures do
+        expect(reviews).to have_received(:reopen!).with(an_object_having_attributes(feature: plan.feature))
+        expect(desk.history.keys.map(&:first)).not_to include("001.00")
+        expect(desk.finished_plans).to be_empty
+      end
+    end
+
+    it "says so, and wakes the run to start them" do
+      aggregate_failures do
+        expect(OpenLanes::UI).to have_received(:log)
+          .with("review review-approved; #7 has a new head since its review; reviewed again", plan: "001.00")
+        expect(desk.wake).to be(true)
+      end
+    end
+  end
+
+  context "when every pull request of the plan was closed" do
+    let(:held) { super().with(closed: %w[7 #8]) }
+    let(:note) { "👀 review passed, but #7, #8 are closed: nothing to label, and the plan stays 👀 until a pull request is open" }
+
+    before { 2.times { step.call } }
+
+    it "asks GitHub nothing" do
+      expect(reviews).not_to have_received(:conclude)
+    end
+
+    it "says so once, as a warning, and keeps it on the idle line" do
+      aggregate_failures do
+        expect(OpenLanes::UI).to have_received(:log).with(note, level: :warn, plan: "001.00").once
+        expect(desk.verifying).to eq("001.00" => note)
       end
     end
   end
