@@ -35,14 +35,25 @@ module OpenLanes
             decision = reviews.decide(round.subject, round.agent, note, running: others(round.job)) or return
 
             reviews.vote!(round.subject, round.agent, round.job.task.round, note)
-            settled(round.subject, decision)
+            settled(round, decision)
           end
 
           # A round with reviewers still to speak pauses the pull request; a
           # complete one is concluded.
-          def settled(subject, decision)
+          def settled(round, decision)
             reviews = runner.reviews
-            decision.pending? ? reviews.paused(subject, decision) : reviews.conclude(subject, decision)
+            return reviews.paused(round.subject, decision) if decision.pending?
+
+            concluded = reviews.conclude(round.subject, decision)
+            sent_back(round, concluded) if concluded.target == :rejected && decision.target != :rejected
+            concluded
+          end
+
+          # The reviewers passed the pull request and the harness sent it
+          # back all the same (CI is red). No reviewer signed a rejection,
+          # so the harness signs the send-back, which is what the cap counts.
+          def sent_back(round, concluded)
+            OpenLanes::Arbitration.send_back!(round.subject, round: round.job.task.round, why: concluded.note.split("; rejected: ", 2).last)
           end
 
           # The other agents still in the plan, by name.

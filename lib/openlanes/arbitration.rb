@@ -24,6 +24,25 @@ module OpenLanes
     # @return [OpenLanes::Arbitration::Counter]
     def counter(agents:) = Counter.new(agents:)
 
+    # Signs a send-back the harness made itself, so it counts toward
+    # `merge.max_rejections` as a judge's rejection does
+    # ({Counter::SENT_BACK}). Written to `state.json`, so a restarted engine
+    # counts it too.
+    #
+    # Under the harness's own name unless +agent+ says whose round it was.
+    # Signed as a reviewer, the line became that reviewer's last, and its
+    # next round was read against a note that is no verdict.
+    #
+    # @param plan [OpenLanes::Plans::Subject] read before the move to 🔴
+    # @param why [String]
+    # @param round [Integer] the round the send-back ended
+    # @param agent [String]
+    # @return [void]
+    def send_back!(plan, why:, round: 1, agent: Counter::HARNESS)
+      Plans::PlanState.for(plan.feature.path).sign!(agent:, round:, status: "Completed", note: Counter.sent_back(why))
+      nil
+    end
+
     # Send a plan to ⭕️ with +markdown+ as its `blocked.md`. ⭕️'s invariant
     # asks for the open question before the machine lets the plan in, so the
     # file is written first; but only where the topology has the edge, and

@@ -461,10 +461,14 @@ module OpenLanes
 
       # A conflict or red CI after a rebase: `review-rejected` on the pull
       # request, and the plan to 🔴 with the reason mailed to backend-coder and frontend-coder,
-      # through {PrOutcomes} exactly as a person's rejection is.
+      # through {PrOutcomes} exactly as a person's rejection is. Unlike a
+      # person's it is signed, so it counts toward `merge.max_rejections`: a
+      # branch that came back red after every rebuild went to the builders
+      # again each time, with nothing to stop it.
       #
       # @return [Result]
       def reject(subject, number, repo, why)
+        OpenLanes::Arbitration.send_back!(subject, why:)
         @github.swap_label(number:,
           repo:,
           add: Plans::ReviewLabel::REJECTED,
