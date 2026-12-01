@@ -45,6 +45,7 @@ module OpenLanes
         ci_pending_limit: Config::DEFAULT_CI_PENDING_HOURS * 3600.0)
         @agents = agents
         @labels = Labels.new(review)
+        @conclusion = Conclusion.new(@labels)
         @build = Build.new(builds)
         @changes = changes
         @pending_limit = ci_pending_limit
@@ -121,7 +122,9 @@ module OpenLanes
       end
 
       # Writes +note+ on +agent+'s stage as its verdict in the plan's
-      # current review round, before anything is decided from it.
+      # current review round, before anything is decided from it, beside
+      # the head of each open pull request as GitHub has it then: the
+      # source the merge gate pins a merge to ({Vcs::GitHub#pull_request}).
       #
       # @param subject [Plans::Subject]
       # @param agent [Agents::Agent]
@@ -130,41 +133,47 @@ module OpenLanes
       # @return [void]
       def vote!(subject, agent, round, note)
         state = Plans::PlanState.for(subject.feature.path)
-        state.stage!(agent: agent.name, round:, verdict: note, review: state.read["moves"].to_i)
+        state.stage!(agent: agent.name, round:, verdict: note, review: state.read["moves"].to_i, heads: @labels.heads(subject))
         nil
       end
 
       # @param subject [Plans::Subject]
       # @param labels [Array<Plans::ReviewLabel>]
-      # @return [Labels::Refusal, nil] why a passing label was refused
+      # @return [Labels::Refusal, Labels::Unasked, nil] why a label did not go on
       def label(subject, labels) = @labels.put(subject, labels)
 
-      # Labels the pull request for a decided round. A passing label refused
-      # while CI is red turns the round into a rejection: the reviewers
-      # judged code CI has failed. Refused while CI is pending, the round is
-      # held instead: nothing is labelled, the plan stays 👀, and the same
-      # decision is concluded again once CI has answered ({#held}). Pending
-      # once rejected too, and a push made as the last reviewers started
-      # sent a unanimous pass back to builders with nothing to fix (#303).
+      # Says a decided round on the pull request, once GitHub has had its
+      # say ({Conclusion}). A passing round is not always applied: red CI or
+      # a person's `review-rejected` turns it into a rejection, and while CI
+      # is pending, or GitHub cannot be asked, it is held. Nothing is
+      # labelled then, the plan stays 👀, and the same decision is concluded
+      # again later ({#held}). Pending once rejected too, and a push made as
+      # the last reviewers started sent a unanimous pass back to builders
+      # with nothing to fix (#303).
       #
       # @param subject [Plans::Subject]
       # @param decision [Decision] decided, not pending
-      # @return [Decision] the one the pull request now carries, or a held one
-      def conclude(subject, decision)
-        refused = label(subject, decision.verdict.labels)
-        if refused&.pending?
-          # Off, as between two groups of reviewers ({#paused}): nobody is
-          # reading the pull request while it waits for CI.
-          @labels.finish(subject)
-          return decision.held(refused)
+      # @param held [Hold::Held, nil] the round as {#held} found it, when it
+      #   is concluded later than its last reviewer spoke; it is then also
+      #   checked against the head each verdict was given on
+      # @return [Decision] the one the pull request now carries, or a held
+      #   or reopened one
+      def conclude(subject, decision, held: nil) = @conclusion.call(subject, decision, held:)
+
+      # A held round turned out to have been given on another head: every
+      # reviewer's round in this visit is handed back, so the verdicts no
+      # longer count ({Ballots}) and the reviewers may start again, in this
+      # engine or the next ({Plans::Rounds} does not count such a round as
+      # spent). The pull request says it is being read again.
+      #
+      # @param subject [Plans::Subject]
+      # @return [void]
+      def reopen!(subject)
+        names = @agents.for_status(Plans::STATUS_BY_KEY.fetch(STATE)).select { reviewer?(it) }.map(&:name)
+        Plans::PlanState.for(subject.feature.path).update do |data|
+          data["stages"].each { it["handed_back"] = true if names.include?(it["agent"]) && it["review"] == data["moves"].to_i }
         end
-
-        label(subject, [Plans::ReviewLabel::REJECTED]) if refused
-        # security-reviewer's own verdict, beside whatever the round came to.
-        label(subject, [decision.verdict.opsec].compact)
-        return decision unless refused
-
-        decision.with(target: :rejected, note: "#{decision.note}; rejected: #{refused}")
+        started(subject)
       end
 
       # The passing round +subject+ is held on, read off what is on disk.

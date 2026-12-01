@@ -129,6 +129,17 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
     it "records the verdict against the review round, the plan's moves when it was given" do
       expect(state.stages.last).to include("agent" => "security-reviewer", "round" => 3, "verdict" => "rejected 1/2, vulnerability", "review" => 5)
     end
+
+    it "records the head the pull request had then, as the merge gate reads it" do
+      expect(state.stages.last).to include("heads" => { "1" => "c0ffee1" })
+    end
+
+    it "records no head when GitHub does not say" do
+      allow(review).to receive(:standing).and_raise(OpenLanes::Error, "gh is down")
+      allow(OpenLanes::UI).to receive(:log)
+      voted("staff-reviewer", "great")
+      expect(state.stages.last).not_to include("heads")
+    end
   end
 
   describe "staged review (plan 061, B5)" do
@@ -372,17 +383,130 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
       end
     end
 
-    context "when gh fails" do
+    # One HTTP 502 once read as "nothing refused", and approved a plan
+    # whose CI had just turned red.
+    context "when gh fails as the label goes on" do
       before do
         allow(review).to receive(:call).and_raise(OpenLanes::Error, "gh is down")
         allow(OpenLanes::UI).to receive(:log)
       end
 
-      it { is_expected.to eq(decision) }
+      it "holds a passing verdict, since nothing is known about CI" do
+        aggregate_failures do
+          expect(concluded).to be_held
+          expect(concluded.reason).to eq(described_class::Labels::Unasked.new(reason: "gh is down"))
+          expect(concluded.note).to eq("review review-approved; held: GitHub could not be asked (gh is down)")
+        end
+      end
 
       it "logs it" do
         concluded
         expect(OpenLanes::UI).to have_received(:log).with("could not label 031.00: gh is down", level: :warn, plan: "031.00")
+      end
+
+      context "when the round rejected" do
+        let(:verdict) { "rejected 1/2" }
+
+        it { is_expected.to eq(decision) }
+      end
+    end
+
+    context "when gh fails as the pull request is read" do
+      before do
+        allow(review).to receive(:standing).and_raise(OpenLanes::Error, "gh is down")
+        allow(OpenLanes::UI).to receive(:log)
+        concluded
+      end
+
+      it { is_expected.to be_held }
+
+      it "labels nothing" do
+        expect(labels).to eq(%w[review-in-progress])
+      end
+
+      it "logs it" do
+        expect(OpenLanes::UI).to have_received(:log).with("could not read the pull requests of 031.00: gh is down", level: :warn, plan: "031.00")
+      end
+    end
+
+    context "when gh fails as red CI is labelled" do
+      let(:checks) { [{ "name" => "ci", "state" => "FAILURE", "bucket" => "fail" }] }
+      let(:real) { review.method(:call) }
+
+      before do
+        real
+        allow(review).to receive(:call) do |pr:, label:|
+          raise OpenLanes::Error, "gh is down" if label == "review-rejected"
+
+          real.call(pr:, label:)
+        end
+        allow(OpenLanes::UI).to receive(:log)
+      end
+
+      it "holds the verdict, to say it once GitHub answers" do
+        expect(concluded).to be_held
+      end
+    end
+
+    # The round's start takes `review-rejected` off, so one that is there
+    # was put on while the reviewers read.
+    context "when a person labelled the pull request review-rejected meanwhile" do
+      before { edit_gh { it["prs"]["1"]["labels"] = %w[review-in-progress review-rejected] } }
+
+      it "rejects, as red CI does, and says why" do
+        aggregate_failures do
+          expect(concluded.target).to eq(:rejected)
+          expect(concluded.note).to eq("review review-approved; rejected: #1 carries review-rejected")
+        end
+      end
+
+      it "leaves the person's label, and takes review-in-progress off" do
+        concluded
+        expect(labels).to eq(%w[review-rejected])
+      end
+    end
+
+    context "when the pull request is no longer open on GitHub" do
+      before { edit_gh { it["prs"]["1"]["state"] = "CLOSED" } }
+
+      it "holds the verdict, and labels nothing" do
+        aggregate_failures do
+          expect(concluded).to be_held
+          expect(concluded.note).to eq("review review-approved; held: #1 is no longer open on GitHub")
+          expect(labels).to eq(%w[review-in-progress])
+        end
+      end
+    end
+
+    # A verdict that waited for CI is for the commit it was given on.
+    describe "a round concluded later than it was decided" do
+      subject(:concluded) { reviews.conclude(plan, decision, held: reviews.held(plan)) }
+
+      before do
+        decision
+        voted("staff-reviewer", verdict)
+      end
+
+      it { is_expected.to eq(decision) }
+
+      context "when a commit was pushed to the pull request since" do
+        before { edit_gh { it["prs"]["1"]["head"] = "deadbee" } }
+
+        it "is reviewed again, and nothing is labelled" do
+          aggregate_failures do
+            expect(concluded).to be_reopened
+            expect(concluded.note).to eq("review review-approved; #1 has a new head since its review")
+            expect(labels).to eq(%w[review-in-progress])
+          end
+        end
+      end
+
+      context "when the head could not be read as the verdict was given" do
+        before do
+          state.update { |data| data["stages"].each { it.delete("heads") } }
+        end
+
+        it { is_expected.to be_reopened }
       end
     end
 
@@ -466,6 +590,71 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
       it "is nothing for a reviewer that rejected" do
         voted("design-reviewer", "rejected 1/2", round: 2)
         expect(held).to be_nil
+      end
+
+      it "carries the head each verdict was given on" do
+        expect(held.heads).to eq([{ "1" => "c0ffee1" }] * 3)
+      end
+
+      # A person's `/restart`: nothing moves the folder, and the stages
+      # say the pull request is being read a second time.
+      context "when a reviewer was started again after its verdict" do
+        def started(name, round) = state.stage!(agent: name, round:, reset: true, status: "Started")
+
+        before { started("staff-reviewer", 2) }
+
+        it "is nothing: the verdicts from before it do not count" do
+          expect(held).to be_nil
+        end
+
+        it "is nothing once that reviewer has passed it again, until the later group has too" do
+          voted("staff-reviewer", "great", round: 2)
+          expect(held).to be_nil
+        end
+
+        it "is the round every reviewer has passed again" do
+          voted("staff-reviewer", "great", round: 2)
+          %w[security-reviewer design-reviewer].each do |name|
+            started(name, 3)
+            voted(name, "great", round: 3)
+          end
+
+          expect(held.decision).to have_attributes(target: :approved, note: "review review-approved")
+        end
+      end
+
+      context "when the round was handed back over a new head" do
+        before { reviews.reopen!(plan) }
+
+        it { is_expected.to be_nil }
+
+        it "counts no reviewer's round as spent, in the engine after this one either" do
+          rounds = OpenLanes::Plans::Rounds.from(state)
+          expect(%w[staff-reviewer security-reviewer design-reviewer].map { rounds.used(it, :in_review, moves: state.moves) }).to eq([0, 0, 0])
+        end
+
+        it "says on the pull request that it is being read again" do
+          expect(labels).to include("review-in-progress")
+        end
+      end
+
+      # No reviewer is routed to a plan with no open pull request, so the
+      # round is found by who gave a verdict.
+      context "when every pull request was closed" do
+        def record(state)
+          file = File.join(plan.feature.path, "pull-requests.md")
+          File.write(file, File.read(file).sub("Open 🟡", state))
+        end
+
+        it "is a hold on nothing, naming the pull requests" do
+          record("Closed 🔴")
+          expect(held).to have_attributes(closed?: true, closed: %w[1])
+        end
+
+        it "is nothing once one of them merged, which is the resync's to archive" do
+          record("Merged 🟣")
+          expect(held).to be_nil
+        end
       end
     end
 

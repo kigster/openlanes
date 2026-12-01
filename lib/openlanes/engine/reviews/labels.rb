@@ -3,9 +3,10 @@
 module OpenLanes
   module Engine
     class Reviews
-      # What a review round says on the plan's pull requests. A `gh` failure
-      # is logged, never raised: the round is decided either way, and the
-      # label is the decision's echo.
+      # What a review round says on the plan's pull requests, and what they
+      # say back. A `gh` failure is logged, never raised, and answered as an
+      # {Unasked}: nil means the label went on, and "GitHub did not answer"
+      # read as nil once approved a plan over red CI on a single HTTP 502.
       class Labels
         # Why a passing label did not go on a pull request.
         #
@@ -22,8 +23,42 @@ module OpenLanes
           # @return [Boolean]
           def pending? = ci == :pending
 
+          # @return [Boolean]
+          def unasked? = false
+
           # @return [String] e.g. "#12 CI pending"
           def to_s = "##{pr} #{reason}"
+        end
+
+        # GitHub could not be asked, or did not answer: nothing is known
+        # about the pull request, so nothing is concluded from it.
+        #
+        # @!attribute [r] reason
+        #   @return [String] the first line of what `gh` said
+        Unasked = Data.define(:reason) do
+          # @return [Boolean]
+          def pending? = false
+
+          # @return [Boolean]
+          def unasked? = true
+
+          # @return [String]
+          def to_s = "GitHub could not be asked (#{reason})"
+        end
+
+        # A pull request the plan records as open is not open on GitHub.
+        #
+        # @!attribute [r] pr
+        #   @return [Integer]
+        Gone = Data.define(:pr) do
+          # @return [Boolean]
+          def pending? = false
+
+          # @return [Boolean]
+          def unasked? = false
+
+          # @return [String]
+          def to_s = "##{pr} is no longer open on GitHub"
         end
 
         # @param review [Vcs::Review, nil] nil in a run that publishes
@@ -37,7 +72,8 @@ module OpenLanes
         #
         # @param subject [Plans::Subject]
         # @param labels [Array<Plans::ReviewLabel>]
-        # @return [Refusal, nil] why a passing label was refused
+        # @return [Refusal, Unasked, nil] why a label did not go on; nil
+        #   when every one did
         def put(subject, labels)
           return if @review.nil?
 
@@ -46,8 +82,27 @@ module OpenLanes
           end
           nil
         rescue Error => e
-          UI.log("could not label #{subject.feature.ordinal}: #{e.message}", level: :warn, plan: subject.feature.ordinal.to_s)
-          nil
+          unasked(subject, "could not label", e)
+        end
+
+        # Each open pull request as GitHub has it now.
+        #
+        # @param subject [Plans::Subject]
+        # @return [Array<Vcs::Review::Standing>, Unasked]
+        def standing(subject)
+          return [] if @review.nil?
+
+          pulls(subject).map { @review.standing(pr: it.url || it.number) }
+        rescue Error => e
+          unasked(subject, "could not read the pull requests of", e)
+        end
+
+        # @param subject [Plans::Subject]
+        # @return [Hash{String => String}, nil] the head of each open pull
+        #   request, by number; nil when there is none, or GitHub did not say
+        def heads(subject)
+          standing = standing(subject)
+          standing.to_h { [it.pr.to_s, it.head] } unless standing.is_a?(Unasked) || standing.empty?
         end
 
         # @param subject [Plans::Subject]
@@ -58,15 +113,21 @@ module OpenLanes
           pulls(subject).each { @review.finish(pr: it.url || it.number) }
           nil
         rescue Error => e
-          UI.log("could not take #{Plans::ReviewLabel::IN_PROGRESS} off #{subject.feature.ordinal}: #{e.message}",
-            level: :warn,
-            plan:  subject.feature.ordinal.to_s)
+          unasked(subject, "could not take #{Plans::ReviewLabel::IN_PROGRESS} off", e)
+          nil
         end
 
         private
 
         # @return [Array<Plans::PullRequest>]
         def pulls(subject) = subject.pull_requests.select(&:open?)
+
+        # @return [Unasked] logged
+        def unasked(subject, what, error)
+          ordinal = subject.feature.ordinal.to_s
+          UI.log("#{what} #{ordinal}: #{error.message}", level: :warn, plan: ordinal)
+          Unasked.new(reason: error.message.lines.first.to_s.strip)
+        end
 
         # @param pull [Plans::PullRequest]
         # @param labels [Array<Plans::ReviewLabel>]

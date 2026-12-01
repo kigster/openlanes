@@ -99,6 +99,11 @@
             "type": "integer",
             "minimum": 0
           },
+          "heads": {
+            "description": "The head commit of each open pull request, by number, when this reviewer gave its verdict: a verdict held for CI is applied only to the commit it was given on.",
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          },
           "session": {
             "description": "The CLI's session id for this round, as soon as its stream named it. `claude --resume <id>`, run from `cwd`, carries it on by hand.",
             "type": "string"
