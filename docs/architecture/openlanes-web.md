@@ -64,8 +64,10 @@ classDiagram
   <<module>> OpenLanes__Project
   class OpenLanes__UI["OpenLanes::UI"]
   <<module>> OpenLanes__UI
+  class OpenLanes__Vcs["OpenLanes::Vcs"]
+  <<module>> OpenLanes__Vcs
+  class OpenLanes__Vcs__DefaultBranch["OpenLanes::Vcs::DefaultBranch"]
   class OpenLanes__Vcs__GitHub["OpenLanes::Vcs::GitHub"]
-  class OpenLanes__Vcs__Refresh["OpenLanes::Vcs::Refresh"]
   class OpenLanes__Web["OpenLanes::Web"]
   <<module>> OpenLanes__Web
   class OpenLanes__Web__AdminAuth["AdminAuth"]
@@ -158,7 +160,7 @@ classDiagram
   OpenLanes__Web__App ..> OpenLanes__Web__SettingsSave : uses
   OpenLanes__Web__App ..> OpenLanes__Web__Worktrees : uses
   OpenLanes__Web__App ..> OpenLanes__Web__Worktrees__NotFound : uses
-  OpenLanes__Web__BranchDiff ..> OpenLanes__Vcs__Refresh : uses
+  OpenLanes__Web__BranchDiff ..> OpenLanes__Vcs : uses
   OpenLanes__Web__Demo ..> OpenLanes__Agents__Names : uses
   OpenLanes__Web__Demo ..> OpenLanes__Live : uses
   OpenLanes__Web__Demo ..> OpenLanes__Live__Command : uses
@@ -250,6 +252,8 @@ classDiagram
   OpenLanes__Web__SettingsSave ..> OpenLanes__Error : uses
   OpenLanes__Web__SettingsSave ..> OpenLanes__Execution__Boundary : uses
   OpenLanes__Web__SettingsSave ..> OpenLanes__Project : uses
+  OpenLanes__Web__SettingsSave ..> OpenLanes__Vcs : uses
+  OpenLanes__Web__SettingsSave ..> OpenLanes__Vcs__DefaultBranch : uses
   OpenLanes__Web__SettingsSave ..> OpenLanes__Web__Settings : uses
   OpenLanes__Web__SettingsSave ..> OpenLanes__Web__SettingsSave__Refused : uses
   OpenLanes__Web__Worktrees ..> OpenLanes__Error : uses

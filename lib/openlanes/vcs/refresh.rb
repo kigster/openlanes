@@ -29,11 +29,7 @@ module OpenLanes
     # commits that already exist, with the resolution an agent staged.
     class Refresh
       # The remote every plan branch is published to.
-      REMOTE = "origin"
-
-      # The default branch when `origin/HEAD` names none, as in a clone made
-      # with `git init` and `remote add` rather than `git clone`.
-      FALLBACK = "main"
+      REMOTE = DefaultBranch::REMOTE
 
       # How git says a staged file still holds a conflict marker. `diff
       # --check` also reports whitespace, which is no reason to stop a rebase.
@@ -97,22 +93,6 @@ module OpenLanes
       end
 
       class << self
-        # The default branch, as `origin/HEAD` names it.
-        #
-        # @param path [String] any checkout of the repository
-        # @return [String] e.g. "main"
-        def default_branch(path)
-          out, status = Open3.capture2("git",
-            "-C",
-            path,
-            "symbolic-ref",
-            "--quiet",
-            "refs/remotes/#{REMOTE}/HEAD",
-            err: File::NULL)
-          name = out.strip.delete_prefix("refs/remotes/#{REMOTE}/")
-          status.success? && !name.empty? ? name : FALLBACK
-        end
-
         # Fetch the default branch, and say where a new branch should start.
         #
         # A fetch only moves `refs/remotes`, logged as a fetch rather than a
@@ -125,7 +105,7 @@ module OpenLanes
         def fetch(path)
           return nil unless system("git", "-C", path, "remote", "get-url", REMOTE, out: File::NULL, err: File::NULL)
 
-          base = default_branch(path)
+          base = DefaultBranch.resolve(path)
           fetched = fetch_within("git", "-C", path, "fetch", "--quiet", REMOTE, base)
           UI.log("worktree: could not fetch #{REMOTE} #{base}; working from the last fetch") unless fetched
           ref = "#{REMOTE}/#{base}"
@@ -293,7 +273,7 @@ module OpenLanes
       # @return [String]
       def onto
         sha = File.read(git_path("rebase-merge/onto")).strip if File.file?(git_path("rebase-merge/onto"))
-        base = "#{REMOTE}/#{self.class.default_branch(path)}"
+        base = "#{REMOTE}/#{DefaultBranch.resolve(path)}"
         sha.nil? || rev(base) == sha ? base : sha[0, 7]
       end
 

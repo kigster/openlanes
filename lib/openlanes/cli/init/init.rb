@@ -85,6 +85,7 @@ module OpenLanes
         decide(plans, config) unless keep
         puts path
         report(path, plans, keep, options)
+        warn_off_branch(root, options)
       rescue OpenLanes::Error => e
         refuse(e.message, 65)
       end
@@ -327,6 +328,25 @@ module OpenLanes
 
         success("#{keep ? "Kept" : "Wrote"} #{path}#{" (--overwrite replaces it)" if keep}\n" \
                 "Plans live in #{plans}\n\nNext: openlanes create <a few words>")
+      end
+
+      # `create` refuses off the default branch, and "Next: openlanes create"
+      # just above would otherwise send a person on a feature branch, or in
+      # a repository whose default branch git could not tell, straight into
+      # that refusal (issue 307). Said here, with both ways out; nothing is
+      # asked, because the branch is derived wherever it can be.
+      #
+      # @param root [String]
+      # @param options [Hash]
+      # @return [void]
+      def warn_off_branch(root, options)
+        mainline = OpenLanes::Vcs.mainline(root:)
+        return if quiet?(options) || !mainline.repository? || mainline.on_branch?
+
+        warn("Plans are created on #{mainline.branch}, and this checkout is on " \
+             "#{mainline.current || "a detached HEAD"}.\n" \
+             "Switch to #{mainline.branch} before openlanes create, or set default_branch:\n" \
+             "in #{Config::FILE} if plans belong on another branch.")
       end
     end
   end

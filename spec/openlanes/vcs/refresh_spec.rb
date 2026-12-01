@@ -247,15 +247,35 @@ RSpec.describe OpenLanes::Vcs::Refresh, :origin do
     end
   end
 
-  describe ".default_branch" do
-    it "reads origin/HEAD" do
-      git!(main, "remote", "set-head", "origin", "main")
-
-      expect(described_class.default_branch(main)).to eq("main")
+  # Issue 307: `git init` and `remote add` record no `origin/HEAD`, and the
+  # constant `main` sent every fetch and rebase after a branch origin never
+  # had. {OpenLanes::Vcs::DefaultBranch} answers now; these hold the callers to it.
+  describe "a repository on master whose origin/HEAD was never recorded" do
+    before do
+      git!(main, "branch", "-m", "main", "master")
+      git!(main, "push", "-q", "-u", "origin", "master")
     end
 
-    it "falls back to main when origin/HEAD names nothing" do
-      expect(described_class.default_branch(tmp)).to eq("main")
+    it "fetches master, and starts a new branch from it" do
+      expect(described_class.fetch(main)).to eq("origin/master")
+    end
+
+    it "rebases a plan branch onto origin/master" do
+      commit_file(checkout.path, "lib/mine.rb", "# mine\n")
+      git!(upstream, "fetch", "-q", "origin")
+      git!(upstream, "checkout", "-q", "-b", "master", "origin/master")
+      commit_file(upstream, "lib/landed.rb", "# landed\n")
+      git!(upstream, "push", "-q", "origin", "master")
+
+      expect(refresh.call).to have_attributes(kind: :rebased, base: "origin/master", commits: 1)
+    end
+
+    it "takes default_branch: from the project's file over what git says" do
+      FileUtils.mkdir_p(File.dirname(OpenLanes::Project.config_path(main)))
+      File.write(OpenLanes::Project.config_path(main), "default_branch: release\n")
+      git!(main, "push", "-q", "origin", "master:release")
+
+      expect(described_class.fetch(main)).to eq("origin/release")
     end
   end
 

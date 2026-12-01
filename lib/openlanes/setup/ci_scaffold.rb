@@ -123,13 +123,19 @@ module OpenLanes
         file?("pyproject.toml") ? "pip install -e . ruff pytest" : "pip install -r requirements.txt ruff pytest"
       end
 
+      # The branch whose pushes start the workflow. A file that named `main`
+      # in a repository on `master` was never started by a push (issue 307).
+      #
+      # @return [String] the repository's default branch
+      def branch = Vcs.default_branch(@root)
+
       # @return [String] the file's contents
       def render
         lint, test = commands
         image = IMAGES.fetch(language, FALLBACK_IMAGE)
         just = commands.first.to_s.start_with?("just ")
         ERB.new(File.read(File.join(TEMPLATE_DIR, TEMPLATES.fetch(@provider))), trim_mode: "-")
-           .result_with_hash(lint:, test:, image:, just:, install:, just_install: JUST_INSTALL)
+           .result_with_hash(lint:, test:, image:, just:, install:, branch:, just_install: JUST_INSTALL)
       end
 
       # @param dry_run [Boolean] report what would be written, write nothing
