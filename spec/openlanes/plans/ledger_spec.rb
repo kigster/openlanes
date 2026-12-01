@@ -100,6 +100,38 @@ RSpec.describe OpenLanes::Plans::Ledger do
     end
   end
 
+  describe ".closing" do
+    let(:reading) { described_class.parse(document, file: "spec.md") }
+    let(:before) { described_class.mark(reading, "researcher") }
+    let(:signed) do
+      line = "> [2026-09-04 12:10:00 PM PDT] [ agent: researcher   status: Completed, round 1 (again) ]"
+      described_class.parse("#{document}\n#{line}\n", file: "spec.md")
+    end
+
+    it "is the agent's last line when it carries the round's number" do
+      expect(described_class.closing(reading, "researcher", round: 1).status).to eq("Completed")
+    end
+
+    it "is nil when the last line is another round's" do
+      expect(described_class.closing(reading, "researcher", round: 2)).to be_nil
+    end
+
+    # Rounds restart at 1 on each visit, so the number alone would hand a
+    # round that signed nothing the line of the visit before.
+    it "is nil when nothing was signed since the round was dispatched" do
+      expect(described_class.closing(reading, "researcher", round: 1, since: before)).to be_nil
+    end
+
+    it "is the line signed since the round was dispatched, same number or not" do
+      expect(described_class.closing(signed, "researcher", round: 1, since: before).note).to eq("again")
+    end
+
+    it "marks an agent that never wrote, so its first line closes its round" do
+      none = described_class.mark(reading, "spec-writer")
+      expect([none, described_class.closing(reading, "researcher", round: 1, since: none)&.status]).to eq(%w[0 Completed])
+    end
+  end
+
   describe ".handoff_after" do
     it "finds the next: line directly after a Completed entry in the same file" do
       reading = described_class.parse(document, file: "spec.md")

@@ -62,7 +62,7 @@ classDiagram
   OpenLanes__Apps ..> OpenLanes__UI : 1
   OpenLanes__Arbitration ..> OpenLanes : 5
   OpenLanes__Arbitration ..> OpenLanes__Agents : 3
-  OpenLanes__Arbitration ..> OpenLanes__Plans : 12
+  OpenLanes__Arbitration ..> OpenLanes__Plans : 13
   OpenLanes__Arbitration ..> OpenLanes__Vcs : 2
   OpenLanes__CLI ..> OpenLanes : 31
   OpenLanes__CLI ..> OpenLanes__Adapters : 3
@@ -107,7 +107,7 @@ classDiagram
   OpenLanes__Engine ..> OpenLanes__Adapters : 2
   OpenLanes__Engine ..> OpenLanes__Agents : 23
   OpenLanes__Engine ..> OpenLanes__Apps : 4
-  OpenLanes__Engine ..> OpenLanes__Arbitration : 7
+  OpenLanes__Engine ..> OpenLanes__Arbitration : 9
   OpenLanes__Engine ..> OpenLanes__Config : 9
   OpenLanes__Engine ..> OpenLanes__Container : 10
   OpenLanes__Engine ..> OpenLanes__Coverage : 4
@@ -118,7 +118,7 @@ classDiagram
   OpenLanes__Engine ..> OpenLanes__Locking : 3
   OpenLanes__Engine ..> OpenLanes__Log : 3
   OpenLanes__Engine ..> OpenLanes__Memory : 1
-  OpenLanes__Engine ..> OpenLanes__Plans : 123
+  OpenLanes__Engine ..> OpenLanes__Plans : 125
   OpenLanes__Engine ..> OpenLanes__Supervision : 2
   OpenLanes__Engine ..> OpenLanes__UI : 51
   OpenLanes__Engine ..> OpenLanes__Vcs : 14

@@ -28,7 +28,6 @@ module OpenLanes
               reset:      true,
               status:     "Started",
               started_at: clock.now.iso8601,
-              cwd:        task.root,
               **states(job),
               **profile_fields(task.agent, task.subject, root: task.root))
           end
@@ -37,7 +36,14 @@ module OpenLanes
           # differ once the start renamed the folder, and {Plans::Rounds}
           # counts the round for the second: with `from` alone, an agent
           # that `starts_as` had its first round counted for no state.
-          def states(job) = { from: job.from.to_s, state: job.state.to_s }
+          #
+          # `ledger` is what the agent had signed before this round, so the
+          # round is closed only by a line signed during it
+          # ({Plans::Ledger.closing}).
+          def states(job)
+            task = job.task
+            { cwd: task.root, ledger: Plans::Ledger.mark(read_ledger(task), task.agent.name), from: job.from.to_s, state: job.state.to_s }
+          end
 
           def announce(job, round)
             feed.append(:plan_assigned, plan: plan_of(job), agent: job.task.agent.name, round:)

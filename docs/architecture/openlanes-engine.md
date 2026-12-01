@@ -505,6 +505,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Rename__Publication ..> OpenLanes__Engine__Dispatcher : uses
   OpenLanes__Engine__Dispatcher__Rename__Publication --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Publication ..> OpenLanes__Plans__ReviewLabel : uses
+  OpenLanes__Engine__Dispatcher__Rename__Review ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Dispatcher__Rename__Review --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Verdicts ..> OpenLanes__Engine__Verification__Outcome : uses
   OpenLanes__Engine__Dispatcher__Rename__Verify ..> OpenLanes__Engine__Dispatcher__Rename__Verdicts : uses
@@ -567,6 +568,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Settle__Verdict ..> OpenLanes__Engine__Dispatcher__Settle__FailedStart : uses
   OpenLanes__Engine__Dispatcher__Settle__Verdict --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Settle__Verdict ..> OpenLanes__Plans__Ledger : uses
+  OpenLanes__Engine__Dispatcher__Settle__Verdict ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__Dispatcher__Start ..> OpenLanes__Engine__Dispatcher__Start__Adoption : uses
   OpenLanes__Engine__Dispatcher__Start ..> OpenLanes__Engine__Dispatcher__Start__Claims : uses
   OpenLanes__Engine__Dispatcher__Start ..> OpenLanes__Engine__Dispatcher__Start__Conflicts : uses
@@ -597,6 +599,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Start__Jobs ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Start__Launch --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Start__Record --|> OpenLanes__Engine__Dispatcher__Step : inherits
+  OpenLanes__Engine__Dispatcher__Start__Record ..> OpenLanes__Plans__Ledger : uses
   OpenLanes__Engine__Dispatcher__Start__Record ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Start__Session --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Start__Session ..> OpenLanes__Error : uses
@@ -644,6 +647,7 @@ classDiagram
   OpenLanes__Engine__Finishes ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__Finishes ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Agents__Names : uses
+  OpenLanes__Engine__Merging ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Container : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Engine__PrWatch : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Engine__Upkeep : uses
