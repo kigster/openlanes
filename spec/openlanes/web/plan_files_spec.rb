@@ -35,6 +35,18 @@ RSpec.describe OpenLanes::Web::PlanFiles, :tree do
       expect(files.list("018.00")).to eq([])
     end
 
+    # Issue 300: the board shows a blocked plan that aged out into
+    # deferred/, and its drawer answered 404.
+    it "lists and reads a plan filed under deferred/" do
+      FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+      FileUtils.mv(folder, File.join(plans_root, "deferred", File.basename(folder).sub("⭕️", "💤")))
+
+      aggregate_failures do
+        expect(files.list("017")).to eq(%w[spec.md plan.md blocked.md])
+        expect(files.read("017", "blocked.md").body).to eq("## B1 Which\n")
+      end
+    end
+
     it "refuses a plan that does not exist" do
       expect { files.list("099.00") }.to raise_error(described_class::NotFound, "there is no plan 099.00")
     end
@@ -65,7 +77,7 @@ RSpec.describe OpenLanes::Web::PlanFiles, :tree do
   describe "a folder renamed mid-request" do
     let(:stale) do
       feature = instance_double(OpenLanes::Plans::Feature, path: "#{folder}-moved")
-      instance_double(OpenLanes::Plans::Tree, find: instance_double(OpenLanes::Plans::Subject, feature:))
+      instance_double(OpenLanes::Plans::Tree, locate: instance_double(OpenLanes::Plans::Subject, feature:))
     end
 
     def scan_stale(times:)

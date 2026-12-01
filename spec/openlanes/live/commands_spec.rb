@@ -175,10 +175,20 @@ RSpec.describe OpenLanes::Live::Commands, :tree do
         send_command("resume", plan: "002.00", agent: "backend-coder")
 
         aggregate_failures do
-          expect(apply.map(&:reason)).to eq([nil, "there is no plan 002.00"])
+          expect(apply.map(&:reason)).to eq([nil, "002.00 is set aside in deferred/: answer its open questions to bring it back first"])
           expect(run_state.question_held?("002.00/B1")).to be(true)
         end
       end
+    end
+
+    it "refuses each command that would work a plan set aside in deferred/, and says what brings it back" do
+      path = path_of("002.00")
+      FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+      FileUtils.mv(path, File.join(plans_root, "deferred", File.basename(path).sub("⭕️", "💤")))
+      send_command("discard", plan: "002.00")
+      send_command("message", plan: "002.00", agent: "backend-coder", text: "hello")
+
+      expect(apply.map(&:reason).uniq).to eq(["002.00 is set aside in deferred/: answer its open questions to bring it back first"])
     end
 
     it "does not answer twice" do

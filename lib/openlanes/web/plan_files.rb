@@ -222,7 +222,7 @@ module OpenLanes
       # @raise [NotFound]
       def folder_for(ordinal)
         number = Plans::Ordinal.parse(ordinal.to_s) or raise NotFound, "not a plan number"
-        subject = Plans.tree(@plans_dir).find(number) or raise NotFound, "there is no plan #{number}"
+        subject = Plans.tree(@plans_dir).locate(number) or raise NotFound, "there is no plan #{number}"
         [number, subject.feature.path]
       end
     end
