@@ -32,16 +32,24 @@ module OpenLanes
       # are discarded: nobody reads them once it moves. Asked once, as a
       # run starts, so a mismatch is settled before any plan is tried.
       #
+      # Each lock discarded is written to the log at warn and to STDERR as
+      # it goes, by the adapter: the caller may be quiet, or may refuse the
+      # run for another reason before it prints anything.
+      #
       # @param root [String] anywhere inside the checkout
-      # @return [Outcome] `:done`, with a message when something was moved;
+      # @return [Outcome] `:done`, with a message when something was moved
+      #   and a line per lock discarded;
       #   `:mismatch` when the checkout's marker cannot be read, which is
       #   the one thing that makes moving it unsafe; `:failed` when Redis
       #   did not answer, and nothing was moved
       def bind(root) = raise(NotImplementedError)
 
+      # Asks, and changes nothing.
+      #
       # @param root [String] anywhere inside the checkout
-      # @return [Boolean] whether its locks live in Redis, or nowhere yet
-      def bound?(root) = raise(NotImplementedError)
+      # @return [Fault, nil] why its locks are not in Redis; nil when they
+      #   are, or live nowhere yet
+      def fault(root) = raise(NotImplementedError)
 
       # @param root [String] the checkout whose register is read
       # @return [Array<Lock>] every active lock

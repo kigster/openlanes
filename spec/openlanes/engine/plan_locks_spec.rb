@@ -144,7 +144,7 @@ RSpec.describe OpenLanes::Engine::PlanLocks do
 
       it "says why the plan cannot be locked, which is not that somebody holds it" do
         expect { locks.reserve("001.00", dir, "x") }
-          .to raise_error(described_class::Refused, /\A001\.00-x cannot be locked: .*live in file.*run: alock switch-backend redis\z/)
+          .to raise_error(described_class::Refused, /\A001\.00-x cannot be locked: .*live in the file store.*run: alock switch-backend redis\z/)
       end
 
       it "starts the plan once the run has bound the checkout to Redis" do

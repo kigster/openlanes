@@ -57,10 +57,15 @@ module OpenLanes
         @url = url
       end
 
+      # What a move discarded is said here, as it happens, and not left to
+      # the caller: a run that bound the checkout and was then refused for
+      # another reason, or was run with `--quiet`, once deleted a live
+      # holder's lock with nothing on the terminal or in the log.
+      #
       # @param root [String]
       # @return [Outcome]
       def bind(root)
-        Marker.new(root, url: @url.call).move
+        Marker.new(root, url: @url.call).move.tap { announce(it) }
       rescue MISMATCH => e
         # A marker that cannot be read: agent-lock's line says how to mend it.
         Outcome.new(status: :mismatch, message: first_line(e))
@@ -69,11 +74,11 @@ module OpenLanes
       end
 
       # @param root [String]
-      # @return [Boolean] false also when the marker cannot be read
-      def bound?(root)
-        Marker.new(root, url: @url.call).redis?
-      rescue *PASSING
-        false
+      # @return [Fault, nil]
+      def fault(root)
+        Marker.new(root).fault
+      rescue *PASSING => e
+        Fault.new(message: first_line(e))
       end
 
       # @param root [String]
@@ -84,18 +89,18 @@ module OpenLanes
           lock_of(record) if record.status == Agent::Lock::Record::ACTIVE
         end
       rescue MISMATCH => e
-        raise Mismatch, way_out(e)
+        raise Mismatch, way_out(e, root)
       rescue *PASSING => e
         raise Unreadable, first_line(e)
       end
 
       # @return [Outcome] `:done` for `:acquired` and `:already_mine`;
       #   `:refused` names the holder in the way
-      def acquire(scope, intent, dir:, as:) = change { facade.acquire(scope, intent, dir:, agent_id: as, parent_id: false) }
+      def acquire(scope, intent, dir:, as:) = change(dir) { facade.acquire(scope, intent, dir:, agent_id: as, parent_id: false) }
 
       # @return [Outcome] `:done` for `:released`, `:refused` for `:not_found`
       def release(scope, dir:, as:)
-        change do
+        change(dir) do
           result = facade.release(scope, dir:, agent_id: as, parent_id: false)
           next Outcome.new(status: :refused, message: "NOT LOCKED #{scope}") if result.status == :not_found
 
@@ -105,15 +110,29 @@ module OpenLanes
 
       private
 
+      # A warn-level log line and a STDERR line per lock, whatever the
+      # caller prints or does next.
+      #
+      # @param outcome [Outcome]
+      # @return [void]
+      def announce(outcome)
+        UI.log(outcome.message, level: :warn) unless outcome.message.empty?
+        outcome.discarded.each do |line|
+          UI.log(line, level: :warn)
+          UI.line(line, bullet: "!")
+        end
+      end
+
+      # @param dir [String] inside the checkout asked about
       # @yieldreturn [Agent::Lock::Manager::Result, Outcome]
       # @return [Outcome]
-      def change
+      def change(dir)
         answer = yield
         answer.is_a?(Outcome) ? answer : Outcome.new(status: :done, message: answer.message.to_s)
       rescue Agent::Lock::Refused => e
         Outcome.new(status: :refused, message: first_line(e), holder: e.result&.record&.then { lock_of(it).to_s })
       rescue MISMATCH => e
-        Outcome.new(status: :mismatch, message: way_out(e))
+        Outcome.new(status: :mismatch, message: way_out(e, dir))
       rescue *PASSING => e
         Outcome.new(status: :failed, message: first_line(e))
       end
@@ -131,11 +150,19 @@ module OpenLanes
 
       # agent-lock's own advice ends "build it with strategies: %w[file]",
       # which is for whoever wrote the facade. Whoever reads the log needs
-      # the command instead.
+      # what mends this checkout, so the marker is asked what is wrong with
+      # it: a switch moves one that names another store, and does nothing
+      # for one that cannot be read.
       #
       # @param error [Agent::Lock::Store::Mismatch]
-      # @return [String] what is wrong, then the command that mends it
-      def way_out(error) = "#{first_line(error).split(";").first}; run: #{Marker::SWITCH}"
+      # @param dir [String] inside the checkout that refused
+      # @return [String] what is wrong, then what mends it
+      def way_out(error, dir)
+        fault = Marker.new(dir).fault or return first_line(error)
+        "#{fault.message}; #{fault.mend || "run: #{Marker::SWITCH}"}"
+      rescue *PASSING
+        first_line(error)
+      end
 
       # @param record [Agent::Lock::Record]
       # @return [Lock]

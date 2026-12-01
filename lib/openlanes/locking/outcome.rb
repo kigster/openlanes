@@ -14,8 +14,11 @@ module OpenLanes
     # @!attribute [r] holder
     #   @return [String, nil] who stood in the way of a refused `acquire`,
     #     as {Lock#to_s} names them
-    Outcome = Data.define(:status, :message, :holder) do
-      def initialize(status:, message: "", holder: nil) = super
+    # @!attribute [r] discarded
+    #   @return [Array<String>] a line per lock a `bind` deleted from the
+    #     store it left: the record's file, its scope and its holder
+    Outcome = Data.define(:status, :message, :holder, :discarded) do
+      def initialize(status:, message: "", holder: nil, discarded: []) = super
 
       # @return [Boolean]
       def done? = status == :done

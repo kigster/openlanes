@@ -32,7 +32,7 @@ module OpenLanes
       # @param ping [#call] a Redis URL to whether it answered
       # @param root [String, nil] the project setup was asked from, whose
       #   alock locks are bound to Redis; nil outside one, which checks none
-      # @param locks [#bind, #bound?] the alock register, see {Locking}
+      # @param locks [#bind, #fault] the alock register, see {Locking}
       def initialize(brewfile: BREWFILE, redis_url: nil, capture: method(:capture),
         install: method(:install), which: method(:on_path?), ping: method(:ping?), root: nil, locks: Locking)
         @brewfile = brewfile
@@ -54,7 +54,7 @@ module OpenLanes
       def call(dry_run: false)
         missing = brew? ? self.missing : []
         installed = !dry_run && brew? && !bundled? && @install.call(bundle_command)
-        @locks.bind(@root) if @root && !dry_run
+        @bound = (@locks.bind(@root) if @root && !dry_run)
         Outcome.new(missing:, installed: installed == true, checks:)
       end
 
@@ -149,19 +149,26 @@ module OpenLanes
       end
 
       # Where this project's alock locks live (issue 296). {#call} has
-      # already moved them to Redis if it could, so a ✗ here means Redis
-      # did not answer, or the checkout's backend marker cannot be read.
+      # already moved them to Redis if it could, and the ✓ says so when it
+      # did: the locks that move discarded were named on STDERR as they
+      # went. A ✗ gives the fix for what is actually wrong: a marker that
+      # cannot be read is not mended by running setup again.
       #
       # @return [Check, nil] nil outside a project
       def lock_check
         return unless @root
-        return Check.new(name: "locks", ok: true, detail: "this checkout's alock locks live in Redis", fix: nil) if @locks.bound?(@root)
+
+        fault = @locks.fault(@root)
+        return Check.new(name: "locks", ok: true, detail: moved || "this checkout's alock locks live in Redis", fix: nil) unless fault
 
         Check.new(name: "locks",
           ok: false,
-          detail: "this checkout's alock locks are not in Redis, the only store the engine locks in",
-          fix: "openlanes setup, once Redis answers")
+          detail: [fault.message, (@bound.message if @bound&.failed?)].compact.join(": "),
+          fix: fault.mend || "openlanes setup, once Redis answers")
       end
+
+      # @return [String, nil] what {#call} moved, in its own words
+      def moved = @bound&.message.to_s.then { it unless it.empty? }
 
       # The project's settings when there is a project, else none: setup runs
       # from anywhere, and a broken `.openlanes/config.yml` is a question for the

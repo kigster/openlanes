@@ -105,8 +105,8 @@ RSpec.describe OpenLanes::Locking::Distributed, :redis do
   end
 
   it "says a checkout no lock was taken in is bound to Redis already, and moves nothing" do
-    expect([adapter.bound?(root), adapter.bind(root), adapter.bound?(root)])
-      .to eq([true, OpenLanes::Locking::Outcome.new(status: :done), true])
+    expect([adapter.fault(root), adapter.bind(root), adapter.fault(root)])
+      .to eq([nil, OpenLanes::Locking::Outcome.new(status: :done), nil])
   end
 
   # agent-lock binds a checkout to the store it used first, in
@@ -121,6 +121,14 @@ RSpec.describe OpenLanes::Locking::Distributed, :redis do
 
     def files_left = Dir.glob(File.join(File.dirname(marker), "*.lock.md"), File::FNM_DOTMATCH)
 
+    def swap_stderr(io)
+      original = $stderr
+      $stderr = io
+      yield
+    ensure
+      $stderr = original
+    end
+
     before do
       FileUtils.mkdir_p(File.dirname(marker))
       File.write(marker, "file\n")
@@ -129,7 +137,7 @@ RSpec.describe OpenLanes::Locking::Distributed, :redis do
     it "tells the mismatch apart from an outage and from a hold, and names the way out" do
       outcome = adapter.acquire(scope, "building", dir: plans, as: "openlanes@one")
 
-      expect([outcome.status, outcome.message]).to match([:mismatch, /live in file.*#{way_out.source}/])
+      expect([outcome.status, outcome.message]).to match([:mismatch, /live in the file store.*#{way_out.source}/])
     end
 
     it "says the listing is mismatched, which is one kind of unreadable" do
@@ -137,8 +145,37 @@ RSpec.describe OpenLanes::Locking::Distributed, :redis do
       expect(OpenLanes::Locking::Mismatch).to be < OpenLanes::Locking::Unreadable
     end
 
-    it "is not bound to Redis" do
-      expect(adapter.bound?(root)).to be(false)
+    it "is at fault, and a move mends it" do
+      expect(adapter.fault(root)).to have_attributes(message: /live in the file store/, mend: nil)
+    end
+
+    # The advice comes from what is wrong with the marker. Cut out of
+    # agent-lock's text, an unreadable one was answered with a switch.
+    it "tells a marker it cannot read mid-run to be mended by hand, not by a switch" do
+      FileUtils.rm(marker)
+      FileUtils.mkdir(marker)
+      outcome = adapter.acquire(scope, "building", dir: plans, as: "openlanes@one")
+
+      expect([outcome.status, outcome.message, adapter.fault(root).mend])
+        .to match([:mismatch, /\Acannot read .*backend: .*; fix its permissions or delete it\z/, "fix its permissions or delete it"])
+    end
+
+    # A full disk, or an older alock that crashed between creating the
+    # marker and writing it. Read as "nothing yet", the run started, locked
+    # no plan and ended as a success.
+    context "when the marker is empty" do
+      before { File.write(marker, "") }
+
+      it "is at fault, which a switch mends" do
+        expect(adapter.fault(root)).to have_attributes(message: /backend is empty/, mend: nil)
+      end
+
+      it "is bound to Redis, and then takes the lock" do
+        moved = adapter.bind(root)
+
+        expect([moved.status, moved.message, recorded, adapter.acquire(scope, "building", dir: plans, as: "openlanes@one").status])
+          .to eq([:done, "bound this checkout's alock locks to Redis; its marker was empty", "redis", :done])
+      end
     end
 
     it "moves the checkout to Redis, and then takes the lock" do
@@ -152,10 +189,29 @@ RSpec.describe OpenLanes::Locking::Distributed, :redis do
     # nobody once the marker moves, so it is discarded, and said.
     it "discards what the file store held, a live holder's lock included, and names it" do
       files.acquire("lib/**", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      held = files_left
       moved = adapter.bind(root)
 
-      expect([moved.status, moved.message, recorded, files_left])
-        .to eq([:done, "moved this checkout's alock locks from the file store to Redis, discarding 1 file-store lock (lib/** held by claude-1)", "redis", []])
+      expect([moved.status, moved.message, moved.discarded, recorded, files_left])
+        .to eq([:done, "moved this checkout's alock locks from the file store to Redis, discarding 1 file-store lock",
+                ["discarded file-store lock #{held.first}: lib/** held by claude-1"], "redis", []])
+    end
+
+    # Said by the register as it deletes, not handed up for a caller to
+    # print: a run refused after this, or run with --quiet, printed nothing.
+    it "writes each lock it discards to STDERR and to the log at warn, as it goes" do
+      files.acquire("lib/**", "by hand", dir: root, agent_id: "claude-1", parent_id: false)
+      files.acquire("docs/**", "by hand", dir: root, agent_id: "claude-2", parent_id: false)
+      logged = []
+      allow(OpenLanes::UI).to receive(:log) { |line, level: :info, **| logged << [level, line] }
+
+      said = StringIO.new.tap { |io| swap_stderr(io) { adapter.bind(root) } }.string
+
+      expect(said).to match(%r{! discarded file-store lock \S+/lib-all-\h+\.lock\.md: lib/\*\* held by claude-1$})
+        .and match(%r{! discarded file-store lock \S+\.lock\.md: docs/\*\* held by claude-2$})
+      expect(logged).to contain_exactly([:warn, /discarding 2 file-store locks\z/],
+        [:warn, %r{\Adiscarded file-store lock \S+: lib/\*\* held by claude-1\z}],
+        [:warn, %r{\Adiscarded file-store lock \S+: docs/\*\* held by claude-2\z}])
     end
 
     it "deletes agent-lock's own lock records and nothing else in the checkout" do

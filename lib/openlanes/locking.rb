@@ -73,15 +73,15 @@ module OpenLanes
       def bind(root) = adapter.bind(root)
 
       # @param root [String] anywhere inside the checkout
-      # @return [Boolean] see {Adapter#bound?}
-      def bound?(root) = adapter.bound?(root)
+      # @return [Fault, nil] see {Adapter#fault}
+      def fault(root) = adapter.fault(root)
 
       # The process-wide adapter, made on first use.
       #
-      # @return [#bind, #bound?, #list, #acquire, #release] see {Adapter}
+      # @return [#bind, #fault, #list, #acquire, #release] see {Adapter}
       def adapter = @mutex.synchronize { @adapter ||= Distributed.new }
 
-      # @param adapter [#bind, #bound?, #list, #acquire, #release, nil] nil goes back to {Distributed}
+      # @param adapter [#bind, #fault, #list, #acquire, #release, nil] nil goes back to {Distributed}
       # @return [void]
       def adapter=(adapter)
         @mutex.synchronize { @adapter = adapter }

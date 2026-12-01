@@ -12,11 +12,14 @@ classDiagram
   class OpenLanes__Locking__Adapter["Adapter"]
   <<module>> OpenLanes__Locking__Adapter
   class OpenLanes__Locking__Distributed["Distributed"]
+  class OpenLanes__Locking__Fault["Fault"]
   class OpenLanes__Locking__Lock["Lock"]
   class OpenLanes__Locking__Marker["Marker"]
   class OpenLanes__Locking__Mismatch["Mismatch"]
   class OpenLanes__Locking__Outcome["Outcome"]
   class OpenLanes__Locking__Unreadable["Unreadable"]
+  class OpenLanes__UI["OpenLanes::UI"]
+  <<module>> OpenLanes__UI
   OpenLanes__Locking ..> OpenLanes__Error : uses
   OpenLanes__Locking ..> OpenLanes__Live : uses
   OpenLanes__Locking ..> OpenLanes__Locking__Distributed : uses
@@ -24,11 +27,14 @@ classDiagram
   OpenLanes__Locking__Distributed ..> OpenLanes__Live : uses
   OpenLanes__Locking__Distributed ..> OpenLanes__Locking : uses
   OpenLanes__Locking__Distributed ..|> OpenLanes__Locking__Adapter : includes
+  OpenLanes__Locking__Distributed ..> OpenLanes__Locking__Fault : uses
   OpenLanes__Locking__Distributed ..> OpenLanes__Locking__Lock : uses
   OpenLanes__Locking__Distributed ..> OpenLanes__Locking__Marker : uses
   OpenLanes__Locking__Distributed ..> OpenLanes__Locking__Mismatch : uses
   OpenLanes__Locking__Distributed ..> OpenLanes__Locking__Outcome : uses
   OpenLanes__Locking__Distributed ..> OpenLanes__Locking__Unreadable : uses
+  OpenLanes__Locking__Distributed ..> OpenLanes__UI : uses
+  OpenLanes__Locking__Marker ..> OpenLanes__Locking__Fault : uses
   OpenLanes__Locking__Marker ..> OpenLanes__Locking__Outcome : uses
   OpenLanes__Locking__Mismatch --|> OpenLanes__Locking__Unreadable : inherits
   OpenLanes__Locking__Unreadable --|> OpenLanes__Error : inherits
