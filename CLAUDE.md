@@ -136,6 +136,9 @@ lib/openlanes/
   locking/               OpenLanes::Locking — the alock register behind one adapter: distributed.rb asks agent-lock's
                          Ruby API in process (`Agent::Lock.distributed`, Redis only, never the file store, no `alock`
                          fork), and the holder id agents get as AGENT_PARENT_ID, with AGENT_LOCK_BACKEND=redis.
+                         marker.rb moves a checkout whose agent-lock backend marker says `file` to Redis as a run
+                         starts (`Locking.bind`), discarding what the file store held; a mismatch is its own
+                         Outcome, never a passing fault, and a run without Redis ends at once.
                          Below engine/ and execution/, so neither calls up into the other
   presentation/          OpenLanes::Presentation —
                          documentation.rb (`openlanes docs`), diagram.rb (`openlanes states`), reporter.rb, viewer.rb
