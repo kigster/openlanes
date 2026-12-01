@@ -16,6 +16,8 @@ class FakeReviewGitHub
 
   def checks(**) = buckets.map { |b| { name: "ci", bucket: b } }
 
+  def pull_request(_ref) = {}
+
   def swap_label(number:, add:, repo: nil, remove: [])
     @writes << [number, repo, add.name, remove]
     @labels_on = (@labels_on - remove.map(&:to_s)) | [add.name]
@@ -68,6 +70,29 @@ RSpec.describe OpenLanes::Vcs::Review do
       review.call(pr: "12", label: "review-addressed")
 
       expect(github.labels_on).to eq(%w[bug review-addressed])
+    end
+  end
+
+  # What a verdict is checked against before it is applied.
+  describe "#standing" do
+    subject(:standing) { review.standing(pr: "https://github.com/example/repo/pull/12") }
+
+    let(:row) { { number: 12, open: true, head: "c0ffee12", labels: %w[review-rejected bug] } }
+
+    before { allow(github).to receive(:pull_request).with("https://github.com/example/repo/pull/12").and_return(row) }
+
+    it "is the pull request as GitHub has it now" do
+      expect(standing).to have_attributes(pr: 12, open?: true, head: "c0ffee12", rejected?: true)
+    end
+
+    it "is not rejected without the label" do
+      row[:labels] = %w[review-approved]
+      expect(standing).not_to be_rejected
+    end
+
+    it "raises when GitHub cannot be asked, and answers nothing" do
+      allow(github).to receive(:pull_request).and_raise(OpenLanes::Error, "could not read pull request 12")
+      expect { standing }.to raise_error(OpenLanes::Error, /could not read/)
     end
   end
 

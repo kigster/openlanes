@@ -84,6 +84,7 @@ classDiagram
   class OpenLanes__Engine__Dispatcher__Rename__Advance["Dispatcher::Rename::Advance"]
   class OpenLanes__Engine__Dispatcher__Rename__Approval["Dispatcher::Rename::Approval"]
   class OpenLanes__Engine__Dispatcher__Rename__Held["Dispatcher::Rename::Held"]
+  class OpenLanes__Engine__Dispatcher__Rename__Held__Notes["Dispatcher::Rename::Held::Notes"]
   class OpenLanes__Engine__Dispatcher__Rename__Holds["Dispatcher::Rename::Holds"]
   class OpenLanes__Engine__Dispatcher__Rename__Parking["Dispatcher::Rename::Parking"]
   class OpenLanes__Engine__Dispatcher__Rename__Promotion["Dispatcher::Rename::Promotion"]
@@ -150,6 +151,7 @@ classDiagram
   class OpenLanes__Engine__Reviews["Reviews"]
   class OpenLanes__Engine__Reviews__Ballots["Reviews::Ballots"]
   class OpenLanes__Engine__Reviews__Build["Reviews::Build"]
+  class OpenLanes__Engine__Reviews__Conclusion["Reviews::Conclusion"]
   class OpenLanes__Engine__Reviews__Hold["Reviews::Hold"]
   class OpenLanes__Engine__Reviews__Labels["Reviews::Labels"]
   class OpenLanes__Engine__RunWorkflow["RunWorkflow"]
@@ -495,12 +497,15 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Rename__Advance ..> OpenLanes__Plans : uses
   OpenLanes__Engine__Dispatcher__Rename__Advance ..> OpenLanes__Plans__Ledger : uses
   OpenLanes__Engine__Dispatcher__Rename__Approval --|> OpenLanes__Engine__Dispatcher__Step : inherits
-  OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Config : uses
+  OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Engine__Dispatcher__Rename__Held__Notes : uses
   OpenLanes__Engine__Dispatcher__Rename__Held --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Engine__Steps__Interval : uses
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Error : uses
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Vcs__CiWatch : uses
+  OpenLanes__Engine__Dispatcher__Rename__Held__Notes ..> OpenLanes__Config : uses
+  OpenLanes__Engine__Dispatcher__Rename__Held__Notes --|> OpenLanes__Engine__Dispatcher__Step : inherits
+  OpenLanes__Engine__Dispatcher__Rename__Held__Notes ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Rename__Holds --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Holds ..> OpenLanes__Plans : uses
   OpenLanes__Engine__Dispatcher__Rename__Holds ..> OpenLanes__Plans__Ordinal : uses
@@ -718,6 +723,7 @@ classDiagram
   OpenLanes__Engine__Reviews ..> OpenLanes__Config : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Engine__Reviews__Ballots : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Engine__Reviews__Build : uses
+  OpenLanes__Engine__Reviews ..> OpenLanes__Engine__Reviews__Conclusion : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Engine__Reviews__Hold : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Engine__Reviews__Labels : uses
   OpenLanes__Engine__Reviews ..> OpenLanes__Plans : uses
@@ -726,6 +732,8 @@ classDiagram
   OpenLanes__Engine__Reviews ..> OpenLanes__Plans__Verdict : uses
   OpenLanes__Engine__Reviews__Ballots ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__Reviews__Build ..> OpenLanes__UI : uses
+  OpenLanes__Engine__Reviews__Conclusion ..> OpenLanes__Engine__Reviews__Labels : uses
+  OpenLanes__Engine__Reviews__Conclusion ..> OpenLanes__Plans__ReviewLabel : uses
   OpenLanes__Engine__Reviews__Hold ..> OpenLanes__Engine__Reviews : uses
   OpenLanes__Engine__Reviews__Hold ..> OpenLanes__Engine__Reviews__Ballots : uses
   OpenLanes__Engine__Reviews__Hold ..> OpenLanes__Plans__PlanState : uses

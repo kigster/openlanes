@@ -14,6 +14,24 @@ module OpenLanes
         alias_method :dry_run?, :dry_run
       end
 
+      # A pull request as GitHub has it now: what a verdict is checked
+      # against before it is applied.
+      #
+      # @!attribute [r] pr
+      #   @return [Integer] its number
+      # @!attribute [r] open
+      #   @return [Boolean]
+      # @!attribute [r] head
+      #   @return [String] its head commit, as the merge gate reads it
+      # @!attribute [r] labels
+      #   @return [Array<String>]
+      Standing = Data.define(:pr, :open, :head, :labels) do
+        alias_method :open?, :open
+
+        # @return [Boolean] whether it carries `review-rejected`
+        def rejected? = labels.include?(Plans::ReviewLabel::REJECTED.name)
+      end
+
       # `github:` defaults to the container's client, so a caller may pass
       # its own and a spec may stub the key instead.
       include Deps["github"]
@@ -43,6 +61,14 @@ module OpenLanes
 
         @github.swap_label(number:, repo:, add: to, remove: from & Plans::ReviewLabel.displaced_by(to))
         result
+      end
+
+      # @param pr [String, Integer]
+      # @return [Standing]
+      # @raise [OpenLanes::Error] when GitHub cannot be asked
+      def standing(pr:) # rubocop:disable Naming/MethodParameterName -- as {#call}
+        row = @github.pull_request(pr.to_s)
+        Standing.new(pr: row[:number].to_i, open: row[:open], head: row[:head].to_s, labels: Array(row[:labels]))
       end
 
       # Takes `review-in-progress` off, adding nothing: a group of reviewers
