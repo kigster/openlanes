@@ -70,7 +70,7 @@ module OpenLanes
       def_delegators "section(:risk)", :merge_risk
       def_delegators "section(:memory)", :journal
       def_delegators "section(:holds)", :held, :forget_held!
-      def_delegators "section(:answers)", :blocked_by
+      def_delegators "section(:answers)", :blocked_by, :open_block
       def_delegators "section(:last_known)", :record_last_known, :last_known, :last_known_states
 
       # Record one ruling, written by the engine from the arbitrator's block
@@ -110,6 +110,13 @@ module OpenLanes
       def sign!(agent:, round:, status:, note: nil, next_agent: nil, at: Time.now) # rubocop:disable Metrics/ParameterLists -- callers' keywords
         section(:signatures).sign!(Signature.new(agent:, round:, status:, note:, next_agent:, at:))
       end
+
+      # A drain retired the plan's `blocked.md`, closing the block that was open.
+      #
+      # @param at [Time]
+      # @return [Time]
+      # @see Answers#unblocked!
+      def unblocked!(at: Time.now) = section(:answers).unblocked!(at)
 
       # Append one message and give it the next number.
       #

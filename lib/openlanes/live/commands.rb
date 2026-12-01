@@ -378,7 +378,7 @@ module OpenLanes
       #
       # @return [String]
       def extension(command, dispatcher)
-        subject = subject!(command, dispatcher)
+        subject = asked!(command, dispatcher)
         number = command["question"][1..].to_i
         letter = command["text"].to_s.strip[/\A([a-c])\)?(?:\s|\z)/i, 1] or
           raise Refusal, "X#{number} takes a), b) or c), not #{command["text"].to_s.strip[0, 40].inspect}"
@@ -392,7 +392,7 @@ module OpenLanes
       #
       # @return [String]
       def quality(command, dispatcher)
-        subject = subject!(command, dispatcher)
+        subject = asked!(command, dispatcher)
         name = Engine::QualityQuestion::NAME
         letter = command["text"].to_s.strip[/\A([a-c])\)?(?:\s|\z)/i, 1] or
           raise Refusal, "#{name} takes a), b) or c), not #{command["text"].to_s.strip[0, 40].inspect}"
@@ -409,7 +409,7 @@ module OpenLanes
       #
       # @return [String]
       def cycle(command, dispatcher)
-        subject = subject!(command, dispatcher)
+        subject = asked!(command, dispatcher)
         fix = Engine::CycleQuestion.answer!(dispatcher.runner.tree, subject.feature.ordinal.to_s, command["text"]) or
           raise Refusal, "#{command.plan} has no open question #{Engine::CycleQuestion::NAME}"
         dispatcher.wake!
@@ -480,7 +480,7 @@ module OpenLanes
 
       # @return [Array(OpenLanes::Plans::Subject, OpenLanes::Lifecycle::Unblocker::Question)]
       def question!(command, dispatcher)
-        subject = subject!(command, dispatcher)
+        subject = asked!(command, dispatcher)
         number = command["question"][/\AB?(\d+)\z/i, 1] or raise Refusal, "#{command["question"]} is not a question number like B2"
         question = Lifecycle::Unblocker.questions(subject).find { it.number == number.to_i } or
           raise Refusal, "#{command.plan} has no open question B#{number}"
@@ -857,10 +857,26 @@ module OpenLanes
 
       # ---- lookups ----------------------------------------------------------
 
+      # A plan somebody may work on: the top level. One that aged out into
+      # `deferred/` is on the board with its questions, so a command that
+      # would work it is told why not, and what brings the plan back.
+      #
       # @return [OpenLanes::Plans::Subject]
       def subject!(command, dispatcher)
+        subject = asked!(command, dispatcher)
+        return subject unless dispatcher.runner.tree.set_aside?(subject)
+
+        raise Refusal, "#{command.plan} is set aside in deferred/: answer its open questions to bring it back first"
+      end
+
+      # The plan a question belongs to, which may have aged out into
+      # `deferred/` with the question still open (issue 300). Only the
+      # commands that answer or hold a question act on a plan there.
+      #
+      # @return [OpenLanes::Plans::Subject]
+      def asked!(command, dispatcher)
         ordinal = Plans::Ordinal.parse(command.plan.to_s) or raise Refusal, "#{command.plan} is not a plan number"
-        dispatcher.runner.tree.reload.find(ordinal) or raise Refusal, "there is no plan #{command.plan}"
+        dispatcher.runner.tree.reload.locate(ordinal) or raise Refusal, "there is no plan #{command.plan}"
       end
 
       # @return [Array<String>] agents working the plan now

@@ -130,7 +130,9 @@ module OpenLanes
         tokens = @options[:plan].to_s.split(",").map(&:strip).reject(&:empty?)
         return unscoped if tokens.empty?
 
-        known = @tree.subjects.map { |s| s.feature.ordinal }
+        # {Plans::Tree#answerable}: a blocked plan that aged out lies in
+        # `deferred/`, and a run scoped to it is how its answer is drained.
+        known = @tree.answerable.map { |s| s.feature.ordinal }
         ordinals = tokens.map do |token|
           ordinal = Plans::Ordinal.parse(token)
           unless ordinal && known.include?(ordinal)

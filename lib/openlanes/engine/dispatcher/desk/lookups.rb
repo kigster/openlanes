@@ -41,6 +41,12 @@ module OpenLanes
 
           # @return [OpenLanes::Plans::Subject, nil]
           def fresh_by(ordinal) = Plans::Tree.new(dir: @runner.tree.dir).find(ordinal)
+
+          # {#fresh_by} for a plan waiting on a person, which may have aged
+          # out into `deferred/` with its questions open.
+          #
+          # @return [OpenLanes::Plans::Subject, nil]
+          def asked_by(ordinal) = Plans::Tree.new(dir: @runner.tree.dir).locate(ordinal)
         end
       end
     end

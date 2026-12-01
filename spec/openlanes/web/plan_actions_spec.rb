@@ -35,6 +35,24 @@ RSpec.describe OpenLanes::Web::PlanActions, :tree do
       expect(service.offer("001.00").to_h).to include(started: true, running: true)
     end
 
+    # Issue 300: on the board with its questions, so its menu opens; it
+    # offers nothing, since every action is for a plan at the top level.
+    context "with a plan filed under deferred/" do
+      before do
+        FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+        FileUtils.mv(File.join(plans_root, folder("003.00")), File.join(plans_root, "deferred"))
+      end
+
+      it "offers it, with no action" do
+        expect(service.offer("003").to_h).to include(ordinal: "003.00", status: "planned", actions: [])
+      end
+
+      it "refuses an action on it, and says what brings it back" do
+        expect { service.call("003.00", "discard", reason: "no longer wanted") }
+          .to raise_error(described_class::Refused, "003.00 is set aside in deferred/: answer its open questions to bring it back first")
+      end
+    end
+
     it "refuses a plan that is not there" do
       expect { service.offer("009.00") }.to raise_error(described_class::NotFound, "there is no plan 009.00")
     end

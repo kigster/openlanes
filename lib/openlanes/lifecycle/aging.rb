@@ -87,15 +87,17 @@ module OpenLanes
       # @return [Float] seconds the plan has been blocked, as far as aging counts
       def age_of(subject) = @now - started_at(subject)
 
-      # When the clock started: the latest `Blocked` signature, so a plan
-      # blocked again after an answer starts over, or `blocked.md`'s mtime
-      # when nobody signed, as the control room already reads it. Never
-      # before `aging_since`.
+      # When the clock started: at the block that is open now. Its `Blocked`
+      # signature says when ({Plans::PlanState#open_block}), so a plan
+      # blocked again after an answer starts over. A block nobody signed has
+      # no signature of its own, and an older one is not it: the clock then
+      # starts at `blocked.md`'s mtime, as the control room already reads it.
+      # Never before `aging_since`.
       #
       # @param subject [OpenLanes::Plans::Subject]
       # @return [Time]
       def started_at(subject)
-        signed = Plans::PlanState.for(subject.feature.path).signatures.rfind { it["status"] == "Blocked" }
+        signed = Plans::PlanState.for(subject.feature.path).open_block
         start = signed ? parse(signed["at"]) : nil
         start ||= File.mtime(File.join(subject.feature.path, "blocked.md"))
         floor = @since && Time.local(@since.year, @since.month, @since.day)
