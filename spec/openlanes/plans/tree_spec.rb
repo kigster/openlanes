@@ -34,6 +34,35 @@ RSpec.describe OpenLanes::Plans::Tree, :tree do
     end
   end
 
+  # Issue 300: a block that ages out is filed under deferred/ with its
+  # questions open, where every reader of the top level lost it.
+  describe "#answerable and #locate" do
+    it "reads the top level and deferred/, and no other subfolder" do
+      expect(tree.answerable.map { it.feature.ordinal.to_s }).to eq(%w[000.00 001.00 003.00])
+    end
+
+    it "reads the same plans from a tree that already reads everything" do
+      expect(described_class.new(dir: plans_root, all: true).answerable.map { it.feature.ordinal.to_s }).to eq(%w[000.00 001.00 003.00])
+    end
+
+    it "finds a plan in deferred/ that #find does not, and still not an archived or discarded one" do
+      aggregate_failures do
+        expect(tree.find("003.00")).to be_nil
+        expect(File.basename(File.dirname(tree.locate("003.00").feature.path))).to eq("deferred")
+        expect(tree.locate("001")&.status&.key).to eq(:building)
+        expect([tree.locate("002.00"), tree.locate("004.00"), tree.locate("099.00")]).to eq([nil, nil, nil])
+      end
+    end
+
+    it "sees a folder moved into deferred/ after a reload" do
+      FileUtils.mkdir_p(File.join(plans_root, "deferred"))
+      tree.answerable
+      FileUtils.mv(tree.find("001.00").feature.path, File.join(plans_root, "deferred"))
+
+      expect(File.basename(File.dirname(tree.reload.locate("001.00").feature.path))).to eq("deferred")
+    end
+  end
+
   it "orders by group before number, so an archived plan never sorts among open ones" do
     plans { |t| t.plan "005.00", :new, "late", files: { "spec.md" => spec_body } }
     plans { |t| t.plan "000.01", :deployed, "early", under: "archive", archived_on: Date.new(2026, 1, 1) }

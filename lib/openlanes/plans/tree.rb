@@ -24,6 +24,11 @@ module OpenLanes
       # The subfolders themselves, in the order `plans --all` shows them.
       SUBFOLDERS = INACTIVE_DIRS.values.uniq.freeze
 
+      # The one subfolder a plan can lie in and still be waiting on a person
+      # ({#answerable}).
+      DEFERRED = INACTIVE_DIRS.fetch(:deferred)
+      private_constant :DEFERRED
+
       # @param status [OpenLanes::Plans::Status]
       # @return [String, nil] the subfolder a plan in this state belongs in, nil for the top level
       def self.subfolder_for(status) = INACTIVE_DIRS[status.key]
@@ -130,6 +135,35 @@ module OpenLanes
       # @return [Boolean] whether a plan with this number exists on disk
       def include?(ordinal) = !find(ordinal).nil?
 
+      # Every plan a person may still owe an answer: the top level, and
+      # `deferred/`. A blocked plan the aging sweep sets aside is moved there
+      # with its questions still open, and each reader of the top level alone
+      # lost it: the page, the answer command, `unblock` and the drain (issue
+      # 300). The one place that knows where such a plan can be; which of
+      # them is waiting is for the caller to say.
+      #
+      # The other subfolders are left out on purpose. A plan in `archive/`
+      # shipped, and one in `abandoned/`, `discarded/` or `trashed/` was put
+      # there by a person: none of them is waiting for anybody. Nor are they
+      # read to find that out: the run asks this on every tick, and an
+      # archive only grows.
+      #
+      # @return [Array<OpenLanes::Plans::Subject>] top level first, each by number
+      def answerable
+        @answerable ||= subjects.reject { inactive?(it.feature) } +
+                        plans_in(File.join(dir, DEFERRED)).filter_map { Feature.parse(it) }.sort.map { Subject.new(it) }
+      end
+
+      # {#find}, looking in `deferred/` too: for a caller that has an answer
+      # to deliver, wherever the plan it belongs to was filed.
+      #
+      # @param ordinal [OpenLanes::Plans::Ordinal, String]
+      # @return [OpenLanes::Plans::Subject, nil]
+      def locate(ordinal)
+        wanted = ordinal.is_a?(Ordinal) ? ordinal : Ordinal.parse(ordinal)
+        answerable.find { |s| s.feature.ordinal == wanted }
+      end
+
       # Built from {#everything}, not from the open plans alone. A shipped
       # plan is moved into `archive/`, and read from the top level only, the
       # prerequisite a dependent waits for would vanish the moment it was
@@ -148,7 +182,7 @@ module OpenLanes
       #
       # @return [self]
       def reload
-        @features = @subjects = @skipped = @husks = @dependencies = nil
+        @features = @subjects = @skipped = @husks = @dependencies = @answerable = nil
         @everything&.reload
         self
       end
@@ -164,6 +198,10 @@ module OpenLanes
 
       # @return [Array<String>] absolute paths of every plan-shaped subdirectory, husks left out
       def directories = folders.reject { Husk.husk?(it) }
+
+      # @param parent [String] `.plans`, or one of its subfolders
+      # @return [Array<String>] the plan-shaped subdirectories of +parent+ alone, husks left out
+      def plans_in(parent) = children(parent).reject { Husk.husk?(it) }
 
       # @return [Array<String>] absolute paths of every subdirectory this tree reads
       def folders
