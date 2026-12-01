@@ -26,7 +26,7 @@ module OpenLanes
       Applied = Data.define(:plan, :pr, :to, :note)
 
       # Who signs a mail carrying a person's review comments.
-      SENDER = "github"
+      SENDER = RejectionMail::SENDER
 
       # @param tree_dir [String] the `.plans` directory, reread after each rename
       # @param agents [Agents::Registry] who handles 🔴, and so gets the comments
@@ -172,7 +172,7 @@ module OpenLanes
       # @return [Integer]
       def rejections(outcome)
         subject = find(outcome.plan) or return 0
-        prefix = "PR ##{outcome.pr} was labelled "
+        prefix = RejectionMail.prefix(outcome.pr)
         Plans::Mailbox.new(dir: subject.feature.path).messages
                       .select { it.from == SENDER && it.body.start_with?(prefix) }
                       .group_by(&:to).values.map(&:size).max || 0
@@ -218,17 +218,7 @@ module OpenLanes
 
       # @return [Array<String>] who was mailed
       def mail(subject, outcome)
-        body = ["PR ##{outcome.pr} was labelled #{Plans::ReviewLabel::REJECTED.name} on GitHub.", *comments(outcome)].join("\n\n")
-        status = Plans::STATUS_BY_KEY.fetch(outcome.to)
-        @agents.all.select { it.handles?(status) }.map(&:name).each do |name|
-          Plans::Mailbox.new(dir: subject.feature.path).append(from: SENDER, to: name, body:)
-        end
-      end
-
-      def comments(outcome)
-        return ["No comment was left; read the review on GitHub."] if outcome.comments.empty?
-
-        outcome.comments.map { |c| "#{c[:author]} (#{c[:url]}):\n\n#{c[:body].strip}" }
+        RejectionMail.new(agents: @agents).call(subject, number: outcome.pr, comments: outcome.comments, to: outcome.to)
       end
 
       # An archived plan stays out of reach, as it always was: only the three
