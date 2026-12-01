@@ -14,7 +14,7 @@ module OpenLanes
         desc "Move the legacy config file to #{OpenLanes::Project::FILE}, with git mv so its history follows, " \
              "and rewrite the keys an older openlanes wrote"
 
-        dry_run_option "Show the move without making it"
+        dry_run_option "Show the move and what would be rewritten, without making either"
 
         example [
           "      # move it, and rewrite a v3.1.0 `lane:` as `starts:`",

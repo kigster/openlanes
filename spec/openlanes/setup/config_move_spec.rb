@@ -88,6 +88,30 @@ RSpec.describe OpenLanes::Setup::ConfigMove do
         .to eq([[], ["lane: plan as starts: planning"], written.sub("lane: plan", "starts: planning")])
     end
 
+    # The move used to land first and the write fail after it, with no
+    # word about the move.
+    it "changes nothing when the file cannot be written, and says how to finish" do
+      File.chmod(0o444, legacy)
+      expect { move.call }.to raise_error(OpenLanes::Error, /cannot be written.*nothing was rewritten or moved.*openlanes config move/)
+      expect([File.read(legacy), File.exist?(target), git("status", "--short")]).to eq([written, false, ""])
+    end
+
+    it "says what landed when the rewrite is made and the move is refused" do
+      FileUtils.mkdir_p(File.dirname(target))
+      File.chmod(0o555, File.dirname(target))
+      expect { move.call }
+        .to raise_error(OpenLanes::Error, /could not be moved.*rewrote lane: plan as starts: planning.*openlanes config move/)
+      expect([File.read(legacy), File.exist?(target)]).to eq([written.sub("lane: plan", "starts: planning"), false])
+    ensure
+      File.chmod(0o755, File.dirname(target))
+    end
+
+    it "finishes on the next run, with nothing left to rewrite" do
+      File.write(legacy, written.sub("lane: plan", "starts: planning"))
+      outcome = move.call
+      expect([outcome.moves, outcome.rewrites, File.exist?(legacy)]).to eq([[[legacy, target]], [], false])
+    end
+
     it "moves nothing when the old key cannot be rewritten where it stands" do
       File.write(legacy, "{project: l1, lane: full}\n")
       expect { move.call }.to raise_error(OpenLanes::Error, /by hand/)
