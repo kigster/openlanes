@@ -42,6 +42,15 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Start, :tree do
     expect(desk.locks).to have_received(:release).with("001.00")
   end
 
+  # Issue 305: counted as owed only after the round was opened, a raise in
+  # there kept the lock, and the plan's next try was refused by it.
+  it "gives the plan's lock back when opening the round raises" do
+    allow(desk.finishes).to receive(:unfinish).and_raise(OpenLanes::Error, "state.json cannot be written")
+    allow(desk.locks).to receive(:release).and_call_original
+    expect { start.start(coder, plan) }.to raise_error(OpenLanes::Error, "state.json cannot be written")
+    expect(desk.locks).to have_received(:release).with("001.00")
+  end
+
   it "starts fresh, and still starts, when state.json cannot be read" do
     allow(OpenLanes::Plans::PlanState).to receive(:for).and_wrap_original do |original, *args|
       original.call(*args).tap { allow(it).to receive(:resumption).and_raise(OpenLanes::Error, "not JSON") }
