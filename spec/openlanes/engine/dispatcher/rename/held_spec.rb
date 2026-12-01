@@ -1,0 +1,124 @@
+# frozen_string_literal: true
+
+require_relative "../desk_context"
+
+# The step alone: what it asks of {OpenLanes::Engine::Reviews} and how
+# often, and what it says. The whole round, over real verdicts on disk, is
+# in dispatcher_review_hold_spec.rb.
+RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
+  subject(:step) { described_class.new(desk, approval:) }
+
+  include_context "with a dispatcher desk"
+
+  let(:approval) { instance_double(OpenLanes::Engine::Dispatcher::Rename::Approval) }
+  let(:reviews) { instance_double(OpenLanes::Engine::Reviews, stalled?: false) }
+  let(:passing) { OpenLanes::Engine::Reviews::Decision.of("staff-reviewer" => "great") }
+  let(:held) { OpenLanes::Engine::Reviews::Hold::Held.new(decision: passing, since: Time.now, round: 1) }
+  let(:waiting) { passing.with(target: :held, note: "review review-approved; held: #7 CI pending") }
+  let(:wait_note) { "👀 review passed; waiting on CI before review-approved goes on" }
+
+  before do
+    allow(runner).to receive(:reviews).and_return(reviews)
+    allow(reviews).to receive_messages(held:, conclude: waiting)
+    allow(OpenLanes::UI).to receive(:log)
+  end
+
+  it "asks nothing of a plan that is held on nothing" do
+    allow(reviews).to receive(:held).and_return(nil)
+    step.call
+    expect(reviews).not_to have_received(:conclude)
+  end
+
+  it "leaves a plan an agent is in alone" do
+    desk.running << job_for(plan, coder)
+    step.call
+    expect(reviews).not_to have_received(:held)
+  end
+
+  it "changes nothing under a dry run" do
+    allow(runner).to receive(:dry_run?).and_return(true)
+    step.call
+    expect(reviews).not_to have_received(:held)
+  end
+
+  context "when CI is still pending" do
+    before { 3.times { step.call } }
+
+    it "asks GitHub once, however often the loop ticks" do
+      expect(reviews).to have_received(:conclude).once
+    end
+
+    it "says so once, and keeps it on the idle line" do
+      aggregate_failures do
+        expect(OpenLanes::UI).to have_received(:log).with(wait_note, level: :info, plan: "001.00").once
+        expect(desk.verifying).to eq("001.00" => wait_note)
+      end
+    end
+
+    it "takes it off the idle line once the round is no longer held" do
+      allow(reviews).to receive(:held).and_return(nil)
+      step.call
+      expect([desk.verifying, desk.said_verifying]).to eq([{}, {}])
+    end
+  end
+
+  # The ceiling verification's wait for CI has: said, and waited on still.
+  context "when CI has been pending past ci_pending_hours" do
+    before do
+      allow(reviews).to receive(:stalled?).and_return(true)
+      step.call
+    end
+
+    it "warns a person, and goes on waiting" do
+      aggregate_failures do
+        expect(OpenLanes::UI).to have_received(:log).with(a_string_including("pending for more than ci_pending_hours"), level: :warn, plan: "001.00")
+        expect(desk.verifying.keys).to eq(["001.00"])
+      end
+    end
+  end
+
+  context "when CI came back green" do
+    let(:outcome) { OpenLanes::Engine::Dispatcher::Rename::Approval::Outcome.new(to: :verifying, note: "approved, on to 🧪 verification") }
+
+    before do
+      allow(reviews).to receive(:conclude).and_return(passing)
+      allow(approval).to receive(:settle).and_return(outcome)
+      desk.finished_plans << "001.00"
+      step.call
+    end
+
+    it "takes the approval on, under the reviewer's own round" do
+      expect(approval).to have_received(:settle).with(an_object_having_attributes(feature: plan.feature), round: 1)
+    end
+
+    it "says what happened, reopens the plan it moved, and wakes the run" do
+      aggregate_failures do
+        expect(OpenLanes::UI).to have_received(:log).with("review review-approved; approved, on to 🧪 verification", plan: "001.00")
+        expect([desk.finished_plans, desk.wake]).to eq([[], true])
+      end
+    end
+  end
+
+  context "when CI came back red" do
+    let(:rejected) { passing.with(target: :rejected, note: "review review-approved; rejected: #7 CI is red") }
+
+    before { allow(reviews).to receive(:conclude).and_return(rejected) }
+
+    # 🟡 has no edge to 🔴, as a folder missing what 🔴 requires has none.
+    it "says so, and leaves the plan where it is, when the folder may not go back" do
+      step.call
+
+      aggregate_failures do
+        expect(OpenLanes::UI).to have_received(:log)
+          .with("review review-approved; rejected: #7 CI is red; 🔴 is not justified, so the plan stays 👀", level: :warn, plan: "001.00")
+        expect(tree.reload.subjects.first.status.key).to eq(:building)
+      end
+    end
+  end
+
+  it "logs a failure, and the loop goes on" do
+    allow(reviews).to receive(:conclude).and_raise(OpenLanes::Error, "state.json is not JSON\nat line 3")
+    step.call
+    expect(OpenLanes::UI).to have_received(:log).with("review not concluded: state.json is not JSON", level: :warn, plan: "001.00")
+  end
+end

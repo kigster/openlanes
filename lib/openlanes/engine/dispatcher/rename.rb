@@ -8,7 +8,9 @@ module OpenLanes
       # ({Holds}), back for a rejection, or into ⭕ for a question ({Parking}).
       # The build is published before the folder is asked whether it may move
       # to 🟢 ({Promotion}), and a reviewer's ({Review}) or verifier's
-      # ({Verify}) verdict is counted before anything moves at all.
+      # ({Verify}) verdict is counted before anything moves at all. A passing
+      # review whose pull request has CI still running moves nothing until CI
+      # answers ({Held}).
       #
       # {Settle} decides that a round ended Completed or Blocked; what that
       # does to the folder is decided here, and nowhere else.
@@ -29,8 +31,10 @@ module OpenLanes
           @parking = Parking.new(desk)
           @verify = Verify.new(desk)
           promotion = Promotion.new(desk, publication: Publication.new(desk))
-          @advance = Advance.new(desk, approval: Approval.new(desk), promotion:, holds: @holds)
+          approval = Approval.new(desk)
+          @advance = Advance.new(desk, approval:, promotion:, holds: @holds)
           @review = Review.new(desk, advance: @advance)
+          @held = Held.new(desk, approval:)
         end
 
         # @!method park(job, base, entry)
@@ -42,6 +46,11 @@ module OpenLanes
         # @!method apply_hold(ordinal)
         #   @return [void] see {Holds#apply_hold}
         def_delegators :@holds, :apply_hold
+
+        # Concludes the review rounds that were waiting for CI and now have it.
+        #
+        # @return [void] see {Held#call}
+        def settle_held_reviews = @held.call
 
         # `starts_as`: the folder moves the moment the agent is dispatched, where
         # the topology allows, so backend-coder's start is what makes a plan 🟡.

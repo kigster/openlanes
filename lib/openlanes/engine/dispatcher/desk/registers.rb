@@ -20,8 +20,9 @@ module OpenLanes
         #   another machine took
         # - `said_outside` the outside holder last said, by ordinal
         # - `refusals` plans this pass could not claim
-        # - `verifying` what each verified plan waits on; `said_verifying`
-        #   the wait last logged, by ordinal
+        # - `verifying` what each verified plan waits on, and each plan whose
+        #   passing review waits for CI; `said_verifying` the wait last
+        #   logged, by ordinal
         Registers = Data.define(:running,
           :recent,
           :attempts,

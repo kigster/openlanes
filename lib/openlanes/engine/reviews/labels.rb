@@ -7,6 +7,25 @@ module OpenLanes
       # is logged, never raised: the round is decided either way, and the
       # label is the decision's echo.
       class Labels
+        # Why a passing label did not go on a pull request.
+        #
+        # @!attribute [r] pr
+        #   @return [Integer] the pull request's number
+        # @!attribute [r] reason
+        #   @return [String] as {Vcs::Review} says it
+        # @!attribute [r] ci
+        #   @return [Symbol] the {Vcs::CiGate} verdict that refused it
+        Refusal = Data.define(:pr, :reason, :ci) do
+          # CI has not answered yet, which is no answer about the code: the
+          # verdict waits for it, where red CI rejects.
+          #
+          # @return [Boolean]
+          def pending? = ci == :pending
+
+          # @return [String] e.g. "#12 CI pending"
+          def to_s = "##{pr} #{reason}"
+        end
+
         # @param review [Vcs::Review, nil] nil in a run that publishes
         #   nothing, which has no pull request to label
         def initialize(review)
@@ -18,7 +37,7 @@ module OpenLanes
         #
         # @param subject [Plans::Subject]
         # @param labels [Array<Plans::ReviewLabel>]
-        # @return [String, nil] why a passing label was refused
+        # @return [Refusal, nil] why a passing label was refused
         def put(subject, labels)
           return if @review.nil?
 
@@ -51,11 +70,11 @@ module OpenLanes
 
         # @param pull [Plans::PullRequest]
         # @param labels [Array<Plans::ReviewLabel>]
-        # @return [String, nil] why the first refused label was refused
+        # @return [Refusal, nil] why the first refused label was refused
         def refusal(pull, labels)
           labels.each do |label|
             result = @review.call(pr: pull.url || pull.number, label: label.name)
-            return "##{result.pr} #{result.reason}" if result.refused?
+            return Refusal.new(pr: result.pr, reason: result.reason, ci: result.ci) if result.refused?
           end
           nil
         end

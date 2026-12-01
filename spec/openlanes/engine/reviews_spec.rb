@@ -325,8 +325,46 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
       end
     end
 
+    # Issue #303: pending is no answer about the code, and a push made as
+    # the last reviewers started is what made it pending.
+    context "when CI is pending" do
+      let(:checks) { [{ "name" => "ci", "state" => "PENDING", "bucket" => "pending" }] }
+
+      it "holds the verdict, and says why" do
+        aggregate_failures do
+          expect(concluded).to be_held
+          expect(concluded.verdict).to eq(decision.verdict)
+          expect(concluded.note).to eq("review review-approved; held: #1 CI pending")
+        end
+      end
+
+      it "labels nothing, and takes review-in-progress off while nobody reads it" do
+        concluded
+        expect(labels).to be_empty
+      end
+
+      it "concludes the same decision once CI is green" do
+        concluded
+        edit_gh { it["prs"]["1"]["checks"] = green }
+
+        aggregate_failures do
+          expect(reviews.conclude(plan, decision)).to eq(decision)
+          expect(labels).to eq(%w[review-approved])
+        end
+      end
+    end
+
     context "when the round rejected" do
       let(:verdict) { "rejected 1/2" }
+
+      it "labels it rejected while CI is pending too" do
+        edit_gh { it["prs"]["1"]["checks"] = [{ "name" => "ci", "state" => "PENDING", "bucket" => "pending" }] }
+
+        aggregate_failures do
+          expect(concluded).to eq(decision)
+          expect(labels).to eq(%w[review-rejected])
+        end
+      end
 
       it "labels it rejected while CI is red too" do
         concluded
@@ -381,6 +419,84 @@ RSpec.describe OpenLanes::Engine::Reviews, :fake_gh, :tree do
       edit_gh { it["prs"]["1"]["checks"] = [{ "name" => "ci", "state" => "FAILURE", "bucket" => "fail" }] }
 
       expect(concluded_with("great")).to eq(%w[review-rejected opsec-approved])
+    end
+  end
+
+  # A held round is read off state.json, so the engine that concludes it
+  # need not be the one that counted it.
+  describe "#held" do
+    subject(:held) { reviews.held(plan) }
+
+    let(:stages) { { "security-reviewer" => "review_stage: 2\n", "design-reviewer" => "review_stage: 2\n" } }
+
+    it { is_expected.to be_nil }
+
+    context "when the first group has passed and the second has not reported" do
+      before { voted("staff-reviewer", "great") }
+
+      it { is_expected.to be_nil }
+    end
+
+    context "when every reviewer has passed it" do
+      before do
+        voted("staff-reviewer", "great")
+        voted("security-reviewer", "passed")
+        voted("design-reviewer", "great", round: 2)
+      end
+
+      it "is the round's passing decision, as it was first decided" do
+        aggregate_failures do
+          expect(held.decision).to have_attributes(target: :approved, pending: [], note: "review review-approved")
+          expect(held.decision.verdict.opsec.name).to eq("opsec-concerned-approved")
+          expect(held.round).to eq(2)
+        end
+      end
+
+      it "is nothing once the approval is recorded" do
+        state.finish!("approved")
+        expect(held).to be_nil
+      end
+
+      it "is nothing in a later visit to 👀, which is a round of its own" do
+        state.state!(:rejected)
+        state.state!(:in_review)
+        expect(held).to be_nil
+      end
+
+      it "is nothing for a reviewer that rejected" do
+        voted("design-reviewer", "rejected 1/2", round: 2)
+        expect(held).to be_nil
+      end
+    end
+
+    # The wait for CI has verification's ceiling, and like it only warns.
+    describe "a round that has waited for CI" do
+      subject(:reviews) { described_class.new(agents:, review:, ci_pending_limit: -> { 3600.0 }) }
+
+      let(:starts) { "building" }
+      let(:began) { Time.utc(2026, 11, 18, 21, 40) }
+      let(:waiting) { reviews.held(plan) }
+
+      before do
+        voted("staff-reviewer", "great")
+        state.stage!(agent: "staff-reviewer", round: 1, finished_at: began.iso8601)
+      end
+
+      it "counts from the last reviewer's round" do
+        expect(waiting.since).to eq(began)
+      end
+
+      it "is not stalled within ci_pending_hours" do
+        expect(reviews.stalled?(waiting, now: began + 3599)).to be(false)
+      end
+
+      it "is stalled past it" do
+        expect(reviews.stalled?(waiting, now: began + 3601)).to be(true)
+      end
+
+      it "is never stalled when no stage says when it began" do
+        expect(reviews.stalled?(waiting.with(since: nil), now: began + 99_999)).to be(false)
+      end
     end
   end
 

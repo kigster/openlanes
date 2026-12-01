@@ -21,7 +21,9 @@ module OpenLanes
           def call(round)
             base = round.base
             decision = decided(round) or return unvoted(round.job, base)
-            return base.with(status: "Completed", note: "#{base.note}; #{decision.note}") if decision.pending?
+            # Reviewers still to speak, or CI still to answer ({Held}): the
+            # plan stays 👀 either way, and this reviewer is done.
+            return base.with(status: "Completed", note: "#{base.note}; #{decision.note}") if decision.pending? || decision.held?
 
             @advance.call(round.with(base: base.with(note: "#{base.note}; #{decision.note}")), decision.target)
           end

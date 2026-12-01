@@ -608,6 +608,8 @@ module OpenLanes
         Reviews.new(agents:,
           review:  (Vcs::Review.new(github: Vcs.github) if published),
           builds:  (Vcs::CiWatch.new(github: Vcs.github) if published),
+          # Read live, as verification's own ceiling is.
+          ci_pending_limit: -> { Config.current.ci_pending_limit },
           changes: worktree ? Vcs::Changes.new(worktree:) : ->(_) {})
       end
 
