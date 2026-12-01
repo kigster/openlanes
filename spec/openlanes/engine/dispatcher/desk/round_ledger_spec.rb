@@ -43,6 +43,55 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Desk::RoundLedger, :tree do
     end
   end
 
+  # Issue 298: what this process remembers of a state is one visit's. Away
+  # and back is two moves, as a rejection and its fix make.
+  context "when the plan has left the state and come back" do
+    let(:rounds) { OpenLanes::Engine::Dispatcher::Desk::Rounds.new(registers) }
+
+    def revisit
+      plan_state.state!(:researched)
+      plan_state.state!(:new)
+    end
+
+    before do
+      ledger.past_rounds(plan, agent)
+      rounds.remember("001.00", "researcher", :new, "Completed", 1)
+    end
+
+    it "remembers the round for as long as the plan stays" do
+      expect(seeded).to eq([[1, "Completed"]])
+    end
+
+    it "forgets the earlier visit's rounds, and numbers the new one's from 1" do
+      revisit
+
+      expect([seeded, ledger.next_round(plan, agent)]).to eq([[], 1])
+    end
+
+    it "seeds the rounds the new visit already has on disk" do
+      revisit
+      stage(1, "Interrupted")
+
+      expect(seeded).to eq([[1, "Interrupted"]])
+    end
+
+    it "keeps another state's rounds" do
+      rounds.remember("001.00", "researcher", :researched, "Completed", 1)
+      revisit
+      seeded
+
+      expect(registers.history[%w[001.00 researcher]].map { it[:state] }).to eq([:researched])
+    end
+
+    # No ledger names the visit, so there is nothing to tell one from another.
+    it "drops nothing on a dry run" do
+      revisit
+      allow(runner).to receive(:dry_run?).and_return(true)
+
+      expect(seeded).to eq([[1, "Completed"]])
+    end
+  end
+
   it "seeds nothing on a dry run" do
     stage(1, "Interrupted")
     allow(runner).to receive(:dry_run?).and_return(true)
