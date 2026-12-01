@@ -1,7 +1,7 @@
 GIT
   remote: https://github.com/kigster/agent-lock
-  revision: 02ef58ccb863f5eb03f71c04cef2f50f6d899de0
-  ref: 02ef58ccb863f5eb03f71c04cef2f50f6d899de0
+  revision: 9921fa788951a23b32d637758a93edf3b2d9ea8f
+  ref: 9921fa788951a23b32d637758a93edf3b2d9ea8f
   specs:
     agent-lock (4.0.0)
       dry-cli (~> 1.4)
