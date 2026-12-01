@@ -464,11 +464,12 @@ module OpenLanes
       # through {PrOutcomes} exactly as a person's rejection is. Unlike a
       # person's it is signed, so it counts toward `merge.max_rejections`: a
       # branch that came back red after every rebuild went to the builders
-      # again each time, with nothing to stop it.
+      # again each time, with nothing to stop it. Signed last, and only
+      # when the plan moved: a label edit GitHub refuses raises, and the
+      # poll that tries again must not count the same red CI twice.
       #
       # @return [Result]
       def reject(subject, number, repo, why)
-        OpenLanes::Arbitration.send_back!(subject, why:)
         @github.swap_label(number:,
           repo:,
           add: Plans::ReviewLabel::REJECTED,
@@ -476,6 +477,7 @@ module OpenLanes
         @github.comment(number:, repo:, body: why)
         comments = [{ author: SENDER, url: "", body: why }]
         applied = @outcomes.apply(PrWatch::Outcome.new(plan: subject.feature.ordinal.to_s, pr: number, kind: :rejected, comments:))
+        OpenLanes::Arbitration.send_back!(subject, why:) if applied
         Result.new(note: "PR ##{number} back to the builders: #{why}", to: applied&.to)
       end
 

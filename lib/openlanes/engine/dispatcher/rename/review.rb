@@ -16,44 +16,57 @@ module OpenLanes
             @advance = advance
           end
 
+          # What {Vcs::Review} says when it refuses a passing label over
+          # failing checks. Only this refusal counts toward the cap: a
+          # review that finished before CI did has rejected nothing, and at
+          # a cap of 1 it handed the plan to the arbitrator after one start.
+          RED = /CI is red/
+
           # @param round [Completed]
           # @return [OpenLanes::Engine::Runner::Attempt]
           def call(round)
             base = round.base
-            decision = decided(round) or return unvoted(round.job, base)
+            decision, refused = decided(round)
+            return unvoted(round.job, base) unless decision
             return base.with(status: "Completed", note: "#{base.note}; #{decision.note}") if decision.pending?
 
-            @advance.call(round.with(base: base.with(note: "#{base.note}; #{decision.note}")), decision.target)
+            attempt = @advance.call(round.with(base: base.with(note: "#{base.note}; #{decision.note}")), decision.target)
+            sent_back(round, refused) if refused&.match?(RED) && attempt.to == :rejected
+            attempt
           end
 
           private
 
-          # @return [OpenLanes::Engine::Reviews::Decision, nil] nil when the note reports no verdict
+          # @return [Array(OpenLanes::Engine::Reviews::Decision, String), nil]
+          #   the decision and why a passing one was refused; nil when the
+          #   note reports no verdict
           def decided(round)
             reviews = runner.reviews
             note = round.entry.note.to_s
             decision = reviews.decide(round.subject, round.agent, note, running: others(round.job)) or return
 
             reviews.vote!(round.subject, round.agent, round.job.task.round, note)
-            settled(round, decision)
+            settled(round.subject, decision)
           end
 
           # A round with reviewers still to speak pauses the pull request; a
           # complete one is concluded.
-          def settled(round, decision)
+          def settled(subject, decision)
             reviews = runner.reviews
-            return reviews.paused(round.subject, decision) if decision.pending?
+            return [reviews.paused(subject, decision), nil] if decision.pending?
 
-            concluded = reviews.conclude(round.subject, decision)
-            sent_back(round, concluded) if concluded.target == :rejected && decision.target != :rejected
-            concluded
+            concluded = reviews.conclude(subject, decision)
+            refused = concluded.note.split("; rejected: ", 2).last if concluded.target == :rejected && decision.target != :rejected
+            [concluded, refused]
           end
 
           # The reviewers passed the pull request and the harness sent it
-          # back all the same (CI is red). No reviewer signed a rejection,
-          # so the harness signs the send-back, which is what the cap counts.
-          def sent_back(round, concluded)
-            OpenLanes::Arbitration.send_back!(round.subject, round: round.job.task.round, why: concluded.note.split("; rejected: ", 2).last)
+          # back all the same, because CI is red. No reviewer signed a
+          # rejection, so the harness signs the send-back, which is what the
+          # cap counts. Once the plan is at 🔴, so a round whose move was
+          # refused signs nothing.
+          def sent_back(round, refused)
+            OpenLanes::Arbitration.send_back!(round.subject, round: round.job.task.round, why: refused)
           end
 
           # The other agents still in the plan, by name.

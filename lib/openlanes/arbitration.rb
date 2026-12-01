@@ -29,17 +29,25 @@ module OpenLanes
     # ({Counter::SENT_BACK}). Written to `state.json`, so a restarted engine
     # counts it too.
     #
-    # Under the harness's own name unless +agent+ says whose round it was.
-    # Signed as a reviewer, the line became that reviewer's last, and its
-    # next round was read against a note that is no verdict.
+    # Called once the plan has moved, never before: signed ahead of the
+    # GitHub calls that send a plan back, one red CI was signed again on
+    # every poll that failed, and reached the cap with the plan where it
+    # was. The folder is looked up again for that reason: the move renamed it.
     #
-    # @param plan [OpenLanes::Plans::Subject] read before the move to 🔴
+    # Under the harness's own name unless +agent+ says whose round it was,
+    # as verification's is verifier's. Signed as a reviewer, the line became
+    # that reviewer's last, and its next round was read against a note that
+    # is no verdict.
+    #
+    # @param plan [OpenLanes::Plans::Subject] as read before or after the move
     # @param why [String]
     # @param round [Integer] the round the send-back ended
     # @param agent [String]
     # @return [void]
     def send_back!(plan, why:, round: 1, agent: Counter::HARNESS)
-      Plans::PlanState.for(plan.feature.path).sign!(agent:, round:, status: "Completed", note: Counter.sent_back(why))
+      path = plan.feature.path
+      moved = Plans::Tree.new(dir: File.dirname(path)).find(plan.feature.ordinal.to_s)
+      Plans::PlanState.for(moved ? moved.feature.path : path).sign!(agent:, round:, status: "Completed", note: Counter.sent_back(why))
       nil
     end
 
