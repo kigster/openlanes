@@ -31,6 +31,30 @@ RSpec.describe OpenLanes::Arbitration::Counter, :tree do
     expect(counter.call(plan)).to eq(2)
   end
 
+  # No judge signed these: the harness sent the plan back itself. Uncounted,
+  # builder and reviewer took turns for as long as the cause stood.
+  context "with send-backs the harness made itself" do
+    it "counts each one, even two with one note inside a minute" do
+      2.times { OpenLanes::Arbitration.send_back!(plan, why: "#7 CI is red.\nMore below.") }
+      expect(counter.call(plan)).to eq(2)
+    end
+
+    it "signs them under the harness's name, with the first line of the reason" do
+      OpenLanes::Arbitration.send_back!(plan, why: "#7 CI is red.\nMore below.")
+      expect(state.signatures.last.values_at("agent", "note")).to eq(["openlanes", "sent back: #7 CI is red; signed by harness"])
+    end
+
+    it "counts one signed on a judge's round, as verification signs a setup gap" do
+      sign("verifier", "sent back: Coverage is not declared yet; signed by harness", 1)
+      expect(counter.call(plan)).to eq(1)
+    end
+
+    it "leaves a person's changes requested, which nobody signs, uncounted" do
+      sign("backend-coder", "sent back to the drawing board", 1)
+      expect(counter.call(plan)).to eq(0)
+    end
+  end
+
   context "with three reviewers (plan 031, D10a)" do
     def voted(agent, note, review) = state.stage!(agent:, round: 1, status: "Completed", verdict: note, review:)
 
@@ -50,6 +74,16 @@ RSpec.describe OpenLanes::Arbitration::Counter, :tree do
       state.sign!(agent: "staff-reviewer", round: 2, status: "Completed", note: "rejected 2/2", at: start + 600)
       expect(counter.call(plan)).to eq(2)
     end
+  end
+
+  # Rounds restart at 1 on each visit to a state, so a reviewer's verdict
+  # after the builder's fix can repeat an earlier one word for word.
+  it "counts the same verdict in the same numbered round of a later review" do
+    [4, 8].each_with_index do |review, minute|
+      state.stage!(agent: "staff-reviewer", round: 1, status: "Completed", verdict: "rejected 1/2", review:, reset: true)
+      sign("staff-reviewer", "rejected 1/2", minute * 5)
+    end
+    expect(counter.call(plan)).to eq(2)
   end
 
   it "starts again after a cap ruling" do

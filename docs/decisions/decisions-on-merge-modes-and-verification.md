@@ -74,7 +74,7 @@ Supersedes, in `decisions-on-web-ui-and-review-labels.md`:
 
 ### M6. Rejections are capped
 
-- `merge.max_rejections` in `.openlanes.yml`, defaulting from M5's table and not asked at `init`. It counts rejections from hansolo and chewie together.
+- `merge.max_rejections` in `.openlanes.yml`, defaulting from M5's table and not asked at `init`. It counts rejections from hansolo and chewie together. A send-back the engine makes itself (a passing review refused while CI is red, red CI or a conflict after a rebase, a setup gap found in verification) counts the same. A person's "changes requested" does not.
 - The control room shows "rejected 2 of 2" on the plan.
 - When the cap is reached, the arbitrator rules (M8).
 
@@ -174,7 +174,7 @@ coverage:                    # a report file, read by one of the parsers
 
 - `report_command` runs in the checkout after `command` succeeds. Its STDOUT must be one number from 0 to 100. Anything else (text, nothing, several numbers, a non-zero exit) counts as an unreadable report, and so as 0%, which is how a report a parser cannot read is handled too. A missing report still counts as 0%.
 - `format` beside `report_command`, `report` beside `report_command`, `report` without `format` (or the reverse), neither shape, and any unknown key are each an error naming `.openlanes.yml` and the `coverage` section.
-- No `coverage:` section is not a plain rejection. chewie sends the PR back to luke with one note: add a `coverage:` section to `.openlanes.yml` for this stack, with both shapes shown. The PR is still labelled `review-rejected` and the plan goes to 🔴, but this send-back does not count against `merge.max_rejections`. It is a setup gap, not a defect in the code, and counting it would bring a plan nearer the arbitrator (M6) for something the build never got wrong. Once luke writes the section, the gate works as above.
+- No `coverage:` section is not a plain rejection. chewie sends the PR back to luke with one note: add a `coverage:` section to `.openlanes.yml` for this stack, with both shapes shown. The PR is still labelled `review-rejected` and the plan goes to 🔴, and the send-back counts toward `merge.max_rejections` like any rejection. It is worded as a setup gap, not a defect in the code, but a gap luke never closes would otherwise send the plan round without limit; counted, it reaches the arbitrator (M6). Once luke writes the section, the gate works as above.
 
 ## Project setup
 
