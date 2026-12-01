@@ -279,6 +279,16 @@ RSpec.describe OpenLanes::Engine::Extensions, :tree do
       end
     end
 
+    # Issue 305: a start that raised says why, and the card passes it on.
+    it "quotes the latest failed start on the card" do
+      plan.update do |data|
+        data["stages"] << { "agent" => "backend-coder", "round" => 1, "status" => OpenLanes::Plans::PlanState::FAILED_START,
+                            "note" => "failed start: could not create a worktree" }
+      end
+
+      expect(question[:body]).to include("The last one said: failed start: could not create a worktree. Check its CLI")
+    end
+
     it "offers the choices of a rounds request" do
       expect(question[:options].map { it[:letter] }).to eq(%w[a b c])
     end

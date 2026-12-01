@@ -20,6 +20,20 @@ RSpec.describe OpenLanes::Plans::PlanState::Document, :tree do
     expect { document.read }.to raise_error(OpenLanes::Error, /state\.json is not valid JSON/)
   end
 
+  # Issue 305: the engine's loop steps around the plan this names.
+  it "names the plan folder of the file it could not parse" do
+    File.write(document.path, "{ nope")
+    expect { document.read }.to raise_error(OpenLanes::Plans::PlanState::Unreadable) { |error|
+      expect([error.dir, error.reason]).to match([folder, a_string_starting_with("state.json is not valid JSON")])
+    }
+  end
+
+  it "refuses a file it cannot open the same way" do
+    File.write(document.path, "{}")
+    File.chmod(0o000, document.path)
+    expect { document.read }.to raise_error(OpenLanes::Plans::PlanState::Unreadable, /state\.json cannot be read/)
+  end
+
   it "loses nothing when two threads update at once" do
     Array.new(2) { |i| Thread.new { 20.times { |n| document.update { it["stages"] << { "n" => "#{i}-#{n}" } } } } }.each(&:join)
     expect(document.read["stages"].size).to eq(40)

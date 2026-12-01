@@ -125,6 +125,10 @@ lib/openlanes/
     runner.rb            run configuration, until a fixed point
     dispatcher.rb        the tick loop: assign, poll, settle, rename
     dispatcher/          its steps over one shared Desk: assign, start, poll, settle, rename, lanes, rulings, rows
+    dispatcher/containment.rb  the loop's one exception barrier: a plan whose files, checkout or locks raise is set aside
+                         and the rest keep moving; the engine's own mistakes (NoMethodError and the like) still end the loop
+    set_aside.rb         the plans a run steps around, asked by Runner#in_scope?: an unreadable state.json until it reads
+                         again, anything else for a wait that doubles
     state_file.rb        restart state; board.rb, tally.rb, progress_log.rb what the run shows and costs
   execution/             OpenLanes::Execution — one agent invocation
     executor.rb          one agent invocation through its adapter, and the autonomy boundary

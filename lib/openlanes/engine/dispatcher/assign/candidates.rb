@@ -29,7 +29,7 @@ module OpenLanes
             return nil if runner.halted? || Execution::Control.paused? || @gate.awaited?
 
             @refusals.prepare
-            blockers_first(runner.in_scope).lazy.filter_map { pick(it) }.first
+            blockers_first(runner.in_scope).lazy.filter_map { |subject| containment.plan(subject, during: "assignment") { pick(subject) } }.first
           end
 
           # Plans that others wait for go first, so the work that unblocks the

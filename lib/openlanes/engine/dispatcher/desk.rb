@@ -35,6 +35,9 @@ module OpenLanes
 
         attr_reader :clock, :feed, :extensions, :ladder
 
+        # @return [Containment] the loop's exception barrier (issue 305)
+        attr_reader :containment
+
         # Mail over Redis, the drain of answered blocks (set once the
         # dispatcher has built it, since it needs {#untouchable}), whether the
         # last dispatch found nothing to start, and whether a rescan was asked for.
@@ -103,6 +106,7 @@ module OpenLanes
           @round_records = RoundRecords.new(records)
           @lookups = Lookups.new(runner)
           @events = Events.new(self)
+          @containment = Containment.new(self)
         end
 
         # The rounds `state.json` has, and the hold failed starts put on an agent.
