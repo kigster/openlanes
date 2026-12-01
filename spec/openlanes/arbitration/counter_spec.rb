@@ -86,6 +86,35 @@ RSpec.describe OpenLanes::Arbitration::Counter, :tree do
     expect(counter.call(plan)).to eq(2)
   end
 
+  # The ledger is the agent's to write; the stage is the engine's record
+  # that a review round ran and what it came to.
+  context "when a reviewer keeps one ledger line and rewrites it on every visit" do
+    before do
+      [4, 8, 12].each { state.stage!(agent: "staff-reviewer", round: 1, status: "Completed", verdict: "rejected 1/2", review: it, reset: true) }
+      sign("staff-reviewer", "rejected 1/2", 9)
+    end
+
+    it "counts each review round that rejected" do
+      expect(counter.call(plan)).to eq(3)
+    end
+
+    it "names who rejected and what they said, for the arbitrator and the person asked" do
+      expect(counter.rejections(plan).map { [it.by, it.note] }.uniq).to eq([["staff-reviewer", "rejected 1/2"]])
+    end
+  end
+
+  it "counts a review round whose ledger line is gone" do
+    state.stage!(agent: "staff-reviewer", round: 1, status: "Completed", verdict: "rejected 2/2", review: 4, started_at: start.iso8601)
+    expect(counter.call(plan)).to eq(1)
+  end
+
+  it "names the reviewers of one review round together" do
+    %w[staff-reviewer security-reviewer].each do |agent|
+      state.stage!(agent:, round: 1, status: "Completed", verdict: "rejected 1/2", review: 4, started_at: start.iso8601)
+    end
+    expect(counter.rejections(plan).map(&:by)).to eq(["staff-reviewer, security-reviewer"])
+  end
+
   it "starts again after a cap ruling" do
     sign("staff-reviewer", "rejected 1/2", 1)
     sign("staff-reviewer", "rejected 2/2", 2)
