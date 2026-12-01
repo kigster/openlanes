@@ -508,6 +508,24 @@ RSpec.describe OpenLanes::Live::Snapshot, :tree do
       expect(snapshot[:bombs].first[:resume_until]).to eq("2026-10-13T10:00:00Z")
     end
 
+    # Issue 305: the snapshot is built inside the engine's tick.
+    it "still lists a 💣 whose state.json cannot be read, without its dates" do
+      File.write(File.join(path, "state.json"), "<<<<<<< HEAD\n")
+
+      expect(snapshot[:bombs]).to eq([{ plan: "016.00", slug: "stack-ports", blocked_md: "## B1 Range?\n",
+                                        blocked_since: nil, resume_until: nil }])
+    end
+
+    context "when the unreadable plan is on the board" do
+      let(:rows) { [row("016.00", "backend-coder")] }
+
+      it "leaves it off the plans, and still answers" do
+        File.write(File.join(path, "state.json"), "<<<<<<< HEAD\n")
+
+        expect(snapshot[:plans]).to eq([])
+      end
+    end
+
     it "is empty, never missing, when nothing has bombed" do
       FileUtils.rm_rf(path)
       expect(snapshot[:bombs]).to eq([])
