@@ -89,7 +89,19 @@ RSpec.describe OpenLanes::CLI::Setup do
 
   it "builds the machine with the Redis it was given" do
     run(redis_url: "redis://elsewhere:6379/0")
-    expect(OpenLanes::Setup).to have_received(:machine).with(redis_url: "redis://elsewhere:6379/0")
+    expect(OpenLanes::Setup).to have_received(:machine).with(redis_url: "redis://elsewhere:6379/0", root: anything)
+  end
+
+  # Issue 296: the project's alock locks are checked, and moved, where the
+  # engine will lock.
+  it "hands the machine the project it was asked from, and locks on the Redis it was given" do
+    Dir.mktmpdir("setup-project") do |dir|
+      FileUtils.mkdir_p(File.join(dir, ".plans"))
+      Dir.chdir(dir) { run(redis_url: "redis://elsewhere:6379/0") }
+
+      expect(OpenLanes::Setup).to have_received(:machine).with(redis_url: "redis://elsewhere:6379/0", root: File.realpath(dir))
+      expect(OpenLanes::Locking.redis_url).to eq("redis://elsewhere:6379/0")
+    end
   end
 
   describe "OpenLanes::Setup.render" do

@@ -1906,7 +1906,7 @@
         },
         "setup": {
           "type": "object",
-          "description": "Install the tools openlanes needs (brew bundle) and check claude, gh auth and Redis",
+          "description": "Install the tools openlanes needs (brew bundle) and check claude, gh auth, Redis and alock",
           "default": {},
           "additionalProperties": false,
           "properties": {

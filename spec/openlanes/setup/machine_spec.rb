@@ -40,6 +40,41 @@ RSpec.describe OpenLanes::Setup::Machine do
     end
   end
 
+  # Issue 296: a checkout whose agent-lock marker says `file` never starts
+  # a plan, so setup moves it to Redis, and says so when it cannot.
+  describe "the project's alock locks" do
+    subject(:machine) { described_class.new(brewfile: "/gem/Brewfile", redis_url:, capture:, install:, which:, ping:, root: "/project", locks:) }
+
+    let(:locks) { instance_double(OpenLanes::Locking::Distributed, bind: OpenLanes::Locking::Outcome.new(status: :done), bound?: bound) }
+    let(:bound) { true }
+
+    it "are bound to Redis, then checked" do
+      outcome = machine.call
+
+      expect(locks).to have_received(:bind).with("/project")
+      expect(outcome.checks.last).to have_attributes(name: "locks", ok?: true, detail: "this checkout's alock locks live in Redis")
+    end
+
+    it "are left where they are on a dry run" do
+      machine.call(dry_run: true)
+
+      expect(locks).not_to have_received(:bind)
+    end
+
+    context "when they could not be moved, Redis not answering" do
+      let(:bound) { false }
+
+      it "fail the check" do
+        expect(machine.call.checks.last).to have_attributes(name: "locks", ok?: false, fix: "openlanes setup, once Redis answers")
+      end
+    end
+
+    it "are not asked about outside a project" do
+      expect(described_class.new(brewfile: "/gem/Brewfile", redis_url:, capture:, install:, which:, ping:, locks:).call.checks.map(&:name))
+        .to eq(%w[brew Brewfile claude gh redis])
+    end
+  end
+
   context "when the Brewfile lacks something" do
     let(:bundled) { false }
 
