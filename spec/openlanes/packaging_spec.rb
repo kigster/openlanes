@@ -76,6 +76,60 @@ RSpec.describe "packaging" do
       expect(files.grep(%r{\Abin/})).to eq(["bin/ol-tee"])
     end
 
+    # Issue 299: the gemspec globbed lib/**/*.rb, so the CI scaffold's ERB
+    # templates stayed behind and `ol init` crashed from an installed gem
+    # while the suite, which runs the checkout, stayed green. Asked of all of
+    # lib/ rather than of those three files, so the next data file put beside
+    # the code that reads it fails here instead of in somebody's terminal.
+    it "ships every file git tracks under lib/, whatever its extension" do
+      out, status = Open3.capture2("git", "ls-files", "-z", "--", "lib", chdir: root)
+      tracked = out.split("\0")
+
+      expect([status.success?, tracked]).to match([true, include("lib/openlanes.rb")])
+      expect(tracked - files).to be_empty
+    end
+
+    # The checkout cannot answer whether the gem works: it holds every file,
+    # shipped or not. This lays out only what the gemspec lists, as
+    # `gem install` would, and runs that copy's own executable.
+    context "when laid out as an install, holding only the files the gemspec lists" do
+      let(:top) { File.realpath(Dir.mktmpdir("openlanes-packaging")) }
+      let(:installed) { File.join(top, "gem") }
+      let(:env) { { "ANTHROPIC_API_KEY" => nil, "OPENAI_API_KEY" => nil, "NO_COLOR" => "1" } }
+
+      before do
+        files.each do |file|
+          target = File.join(installed, file)
+          FileUtils.mkdir_p(File.dirname(target))
+          # cp follows exe/ol and exe/lanes to the file they name, which is
+          # what an install writes in their place.
+          FileUtils.cp(File.join(root, file), target, preserve: true)
+        end
+      end
+
+      after { FileUtils.rm_rf(top) }
+
+      # @param provider [Symbol] the CI to scaffold for
+      # @return [String] a Ruby project with nothing in it but a Gemfile
+      def project(provider)
+        File.join(top, "project-#{provider}").tap do |repo|
+          FileUtils.mkdir_p(File.join(repo, ".git"))
+          File.write(File.join(repo, "Gemfile"), "source 'https://rubygems.org'\n")
+        end
+      end
+
+      it "scaffolds the CI file for every provider `init` offers" do
+        OpenLanes::Setup::CiScaffold::PATHS.each do |provider, path|
+          repo = project(provider)
+          argv = %W[init --no-setup -y --ci #{provider} --merge-by auto --quality mvp]
+          _out, err, status = Open3.capture3(env, File.join(installed, "exe", "openlanes"), *argv, chdir: repo, stdin_data: "")
+
+          expect([provider, status.exitstatus, err]).to match([provider, 0, satisfy { !it.include?("Error") }])
+          expect(File.read(File.join(repo, path))).to include("bundle exec rspec")
+        end
+      end
+    end
+
     it "keeps bin/setup bundling the same Brewfile in a checkout" do
       script = File.read(File.join(root, "bin", "setup"))
       expect(script).to include('--file="${project_root}/Brewfile"')

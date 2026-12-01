@@ -57,7 +57,10 @@ Gem::Specification.new do |spec|
     # web/dist is the built page the API server serves; board.json is what
     # `openlanes web --demo` replays.
     # Source maps stay out: they double the page's size for nobody who installs it.
-    globbed = Dir.glob(["*.gemspec", "lib/**/*.rb", "agents/*.md", "agents/shared/*.md", "schemas/*.json",
+    # All of lib/, not only its Ruby: code reads the files that sit beside it
+    # (setup/templates/*.erb), and a `*.rb` glob left those out of the gem, so
+    # `ol init` crashed once installed while the checkout's suite stayed green.
+    globbed = Dir.glob(["*.gemspec", "lib/**/*", "agents/*.md", "agents/shared/*.md", "schemas/*.json",
                         "evals/cases/**/*", "skills/**/*",
                         "exe/*", "libexec/*", "web/dist/**/*", "web/src/api/fixtures/board.json",
                         "Brewfile", "docs/slack-app-manifest.yml",
