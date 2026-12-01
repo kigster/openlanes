@@ -73,6 +73,7 @@ classDiagram
   class OpenLanes__Plans__PlanState__Section["PlanState::Section"]
   class OpenLanes__Plans__PlanState__Signatures["PlanState::Signatures"]
   class OpenLanes__Plans__PlanState__Stages["PlanState::Stages"]
+  class OpenLanes__Plans__PlanState__Unreadable["PlanState::Unreadable"]
   class OpenLanes__Plans__PullRequest["PullRequest"]
   class OpenLanes__Plans__PullRequestMachine["PullRequestMachine"]
   class OpenLanes__Plans__PullRequestMachine__Refused["PullRequestMachine::Refused"]
@@ -172,9 +173,9 @@ classDiagram
   OpenLanes__Plans__PlanState ..> OpenLanes__Plans__PlanState__Stages : uses
   OpenLanes__Plans__PlanState__Answers --|> OpenLanes__Plans__PlanState__JournalSection : inherits
   OpenLanes__Plans__PlanState__Conversions --|> OpenLanes__Plans__PlanState__Section : inherits
-  OpenLanes__Plans__PlanState__Document ..> OpenLanes__Error : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__Feature : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__Husk : uses
+  OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__PlanState__Unreadable : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__UI : uses
   OpenLanes__Plans__PlanState__Extensions --|> OpenLanes__Plans__PlanState__Section : inherits
   OpenLanes__Plans__PlanState__Finish ..> OpenLanes__Error : uses
@@ -206,6 +207,7 @@ classDiagram
   OpenLanes__Plans__PlanState__Signatures ..> OpenLanes__Plans__Ledger__Reading : uses
   OpenLanes__Plans__PlanState__Signatures --|> OpenLanes__Plans__PlanState__Section : inherits
   OpenLanes__Plans__PlanState__Stages --|> OpenLanes__Plans__PlanState__Section : inherits
+  OpenLanes__Plans__PlanState__Unreadable --|> OpenLanes__Error : inherits
   OpenLanes__Plans__PullRequestMachine ..> OpenLanes__Error : uses
   OpenLanes__Plans__PullRequestMachine ..> OpenLanes__Plans__PullRequestMachine__Refused : uses
   OpenLanes__Plans__PullRequestMachine ..> OpenLanes__Plans__ReviewLabel : uses
