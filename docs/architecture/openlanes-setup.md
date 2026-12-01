@@ -41,6 +41,7 @@ classDiagram
   class OpenLanes__Setup__Extraction__XaiAdapter["Extraction::XaiAdapter"]
   class OpenLanes__Setup__Extractor["Extractor"]
   class OpenLanes__Setup__Interview["Interview"]
+  class OpenLanes__Setup__LockCheck["LockCheck"]
   class OpenLanes__Setup__Machine["Machine"]
   class OpenLanes__Setup__ProjectForm["ProjectForm"]
   <<module>> OpenLanes__Setup__ProjectForm
@@ -99,12 +100,14 @@ classDiagram
   OpenLanes__Setup__Interview ..> OpenLanes__Setup__ProjectForm__Driver : uses
   OpenLanes__Setup__Interview ..> OpenLanes__Setup__ProjectForm__Preselection : uses
   OpenLanes__Setup__Interview ..> OpenLanes__Setup__ProjectForm__Renderer : uses
+  OpenLanes__Setup__LockCheck ..> OpenLanes__Setup__Check : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Config : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Error : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Live : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Live__Unavailable : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Locking : uses
   OpenLanes__Setup__Machine ..> OpenLanes__Setup__Check : uses
+  OpenLanes__Setup__Machine ..> OpenLanes__Setup__LockCheck : uses
   OpenLanes__Setup__ProjectForm ..> OpenLanes__Setup__ProjectForm__Validator : uses
   OpenLanes__Setup__ProjectForm__Answers ..> OpenLanes__Setup__Architecture : uses
   OpenLanes__Setup__ProjectForm__Answers ..> OpenLanes__Setup__ArchitectureDecisions : uses

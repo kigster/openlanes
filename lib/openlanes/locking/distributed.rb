@@ -60,12 +60,13 @@ module OpenLanes
       # What a move discarded is said here, as it happens, and not left to
       # the caller: a run that bound the checkout and was then refused for
       # another reason, or was run with `--quiet`, once deleted a live
-      # holder's lock with nothing on the terminal or in the log.
+      # holder's lock with nothing on the terminal or in the log. A lock's
+      # progress notes go to the log before the move deletes their file.
       #
       # @param root [String]
       # @return [Outcome]
       def bind(root)
-        Marker.new(root, url: @url.call).move.tap { announce(it) }
+        Marker.new(root, url: @url.call, keep: ->(line) { UI.log(line, level: :warn) }).move.tap { announce(it) }
       rescue MISMATCH => e
         # A marker that cannot be read: agent-lock's line says how to mend it.
         Outcome.new(status: :mismatch, message: first_line(e))

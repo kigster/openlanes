@@ -27,11 +27,17 @@ module OpenLanes
       # The command that moves a checkout by hand, said wherever a mismatch is.
       SWITCH = "alock switch-backend redis"
 
+      # Told nothing, by default.
+      SILENT = ->(_) {}
+
       # @param root [String] anywhere inside the checkout
       # @param url [String, nil] the Redis to move to; nil only asks
-      def initialize(root, url: nil)
+      # @param keep [#call] given, before the file store is emptied, one
+      #   line per lock in it that carries progress notes, the notes in it
+      def initialize(root, url: nil, keep: SILENT)
         @tree = Agent::Lock::Tree.for(root)
         @url = url
+        @keep = keep
       end
 
       # Why a Redis facade may not lock here, if anything. A checkout with
@@ -83,6 +89,7 @@ module OpenLanes
       # @return [Outcome]
       def leave_file_store(target)
         files = Agent::Lock::Store.build("file", @tree)
+        files.all.select(&:notes?).each { @keep.call(noted(it)) }
         records = Agent::Lock::Manager.new(tree: @tree, store: files).switch_backend(target, discard: true).records
         message = "moved this checkout's alock locks from the file store to Redis"
         message += ", discarding #{records.size} file-store lock#{"s" unless records.size == 1}" if records.any?
@@ -100,6 +107,18 @@ module OpenLanes
         Agent::Lock::Store.rebind(@tree, "redis")
         was = left ? "its marker named #{left.inspect}, which is no store" : "its marker was empty"
         Outcome.new(status: :done, message: "bound this checkout's alock locks to Redis; #{was}")
+      end
+
+      # Notes are what a holder wrote down for whoever resumes the work
+      # ("halfway: moved Invoice, Payment left"). The discard deletes the
+      # only file they are in, so they are handed over first, whole: a line
+      # naming a path that no longer exists would keep nothing.
+      #
+      # @param record [Agent::Lock::Record] a lock about to be discarded
+      # @return [String] one line: the record's file, scope, holder, intent and notes
+      def noted(record)
+        said = record.intent.strip.gsub(/\s*\n\s*/, " | ")
+        "file-store lock #{record.path || record.id} (#{record.scope} held by #{record.agent_id}) is about to be discarded; it says: #{said}"
       end
 
       # @param record [Agent::Lock::Record] a lock deleted from the file store
