@@ -128,7 +128,24 @@ RSpec.describe OpenLanes::Plans::Ledger do
 
     it "marks an agent that never wrote, so its first line closes its round" do
       none = described_class.mark(reading, "spec-writer")
-      expect([none, described_class.closing(reading, "researcher", round: 1, since: none)&.status]).to eq(%w[0 Completed])
+      expect([none, described_class.closing(reading, "researcher", round: 1, since: none)&.status]).to eq(%w[- Completed])
+    end
+
+    # Any change was taken for a signature: a reviewer that tidied an old
+    # line away had the one it left read as this round's verdict.
+    it "is nil when a line was deleted and none added" do
+      tidied = described_class.parse(document.sub(/^> \[[^\]]+\] \[ agent: researcher   status: Started.*\n/, ""), file: "spec.md")
+      expect(described_class.closing(tidied, "researcher", round: 1, since: before)).to be_nil
+    end
+
+    it "is the last line rewritten in place, even with its time unchanged" do
+      edited = described_class.parse(document.sub("status: Completed, round 1 ]", "status: Completed, round 1 (rejected 1/2) ]"), file: "spec.md")
+      expect(described_class.closing(edited, "researcher", round: 1, since: before).note).to eq("rejected 1/2")
+    end
+
+    it "is the same line signed a second time" do
+      twice = described_class.parse("#{document}\n#{document.lines.grep(/status: Completed/).first}", file: "spec.md")
+      expect(described_class.closing(twice, "researcher", round: 1, since: before).status).to eq("Completed")
     end
   end
 

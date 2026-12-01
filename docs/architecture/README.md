@@ -62,7 +62,7 @@ classDiagram
   OpenLanes__Apps ..> OpenLanes__UI : 1
   OpenLanes__Arbitration ..> OpenLanes : 5
   OpenLanes__Arbitration ..> OpenLanes__Agents : 3
-  OpenLanes__Arbitration ..> OpenLanes__Plans : 13
+  OpenLanes__Arbitration ..> OpenLanes__Plans : 14
   OpenLanes__Arbitration ..> OpenLanes__Vcs : 2
   OpenLanes__CLI ..> OpenLanes : 31
   OpenLanes__CLI ..> OpenLanes__Adapters : 3

@@ -79,7 +79,7 @@
           "state": { "description": "The state the round works in, which is the one it is counted for. It differs from `from` when the agent renames the folder on start. Absent on stages written before it existed.", "type": "string" },
           "handed_back": { "description": "The harness took the round back, as when the engine died under it: it is not counted as spent, and its number is handed out again.", "type": "boolean" },
           "visit": { "description": "The plan's moves when this round was dispatched: the visit to its state the round belongs to.", "type": "integer", "minimum": 0 },
-          "ledger": { "description": "What the agent had signed when this round was dispatched: its count of ledger lines and the last of them. A round is closed only by a line signed after it.", "type": "string" },
+          "ledger": { "description": "What the agent had signed when this round was dispatched: a fingerprint of each of its ledger lines. A round is closed only by a line added or changed after it.", "type": "string" },
           "to": { "type": "string" },
           "moves": { "description": "The plan's moves when this round settled.", "type": "integer", "minimum": 0 },
           "started_at": { "type": "string", "format": "date-time" },

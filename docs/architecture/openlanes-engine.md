@@ -39,6 +39,7 @@ classDiagram
   class OpenLanes__Engine__AgentLocks["AgentLocks"]
   class OpenLanes__Engine__Arbitration["Arbitration"]
   class OpenLanes__Engine__Arbitration__Asker["Arbitration::Asker"]
+  class OpenLanes__Engine__Arbitration__CapNotes["Arbitration::CapNotes"]
   class OpenLanes__Engine__Arbitration__Overtime["Arbitration::Overtime"]
   class OpenLanes__Engine__Arbitration__Retries["Arbitration::Retries"]
   class OpenLanes__Engine__Board["Board"]
@@ -311,6 +312,7 @@ classDiagram
   OpenLanes__Engine__Arbitration ..> OpenLanes__Arbitration__Effects : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Config : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Engine__Arbitration__Asker : uses
+  OpenLanes__Engine__Arbitration ..> OpenLanes__Engine__Arbitration__CapNotes : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Engine__Arbitration__Overtime : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Engine__Arbitration__Retries : uses
   OpenLanes__Engine__Arbitration ..> OpenLanes__Error : uses
@@ -324,6 +326,7 @@ classDiagram
   OpenLanes__Engine__Arbitration__Asker ..> OpenLanes__Error : uses
   OpenLanes__Engine__Arbitration__Asker ..> OpenLanes__Execution : uses
   OpenLanes__Engine__Arbitration__Asker ..> OpenLanes__Execution__Executor__Handle : uses
+  OpenLanes__Engine__Arbitration__CapNotes ..> OpenLanes__Engine__Verification__Outcome : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__UI : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Config : uses
