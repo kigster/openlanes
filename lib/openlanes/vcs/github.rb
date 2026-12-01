@@ -175,6 +175,36 @@ module OpenLanes
         raise Error, "could not read pull request #{ref}: #{e.message.lines.first.to_s.strip}"
       end
 
+      # What {#standing} asks for: enough to judge a verdict against, in
+      # one call.
+      STANDING_FIELDS = %w[number state mergedAt headRefOid labels statusCheckRollup].freeze
+
+      # One pull request as a verdict is checked against it: whether it is
+      # open, its head, its labels and its CI, in a single `gh pr view`.
+      # Asked separately these were three processes a minute for every
+      # plan waiting on CI ({Engine::Dispatcher::Rename::Held}). The checks
+      # are mapped onto the buckets `gh pr checks` uses ({Buckets}), so
+      # {CiGate.verdict} reads them as it reads {#checks}.
+      #
+      # @param ref [String] "12", "#12" or a pull request URL
+      # @return [Hash] `{number:, open:, head:, labels:, checks:}`, checks as {#checks} gives them
+      # @raise [OpenLanes::Error]
+      def standing(ref)
+        out = @command.run("gh", "pr", "view", ref.to_s, "--json", STANDING_FIELDS.join(",")).out
+        raise Error, no_output_message if out.to_s.strip.empty?
+
+        pr = JSON.parse(out)
+        {
+          number: pr["number"],
+          open:   pr["mergedAt"].nil? && pr["state"].to_s.upcase == "OPEN",
+          head:   pr["headRefOid"].to_s,
+          labels: Array(pr["labels"]).map { |l| l["name"] },
+          checks: Array(pr["statusCheckRollup"]).map { |c| rollup_check(c) }
+        }
+      rescue TTY::Command::ExitError, JSON::ParserError => e
+        raise Error, "could not read pull request #{ref}: #{e.message.lines.first.to_s.strip}"
+      end
+
       # Several pull requests, in the order asked for.
       #
       # @param refs [Array<String>]
@@ -624,6 +654,14 @@ module OpenLanes
       def bucket_of(run) = Buckets.check_run(run["status"], run["conclusion"])
 
       def status_bucket(status) = Buckets.status(status["state"])
+
+      # One entry of `statusCheckRollup`: a check run, or a commit status,
+      # which carries a `context` and a `state` and no `status`.
+      def rollup_check(check)
+        return { name: check["context"].to_s, bucket: status_bucket(check) } if check["__typename"] == "StatusContext"
+
+        { name: check["name"].to_s, bucket: bucket_of(check) }
+      end
 
       # The first line `gh` wrote to stderr, which is the one naming the problem.
       def first_line(error)

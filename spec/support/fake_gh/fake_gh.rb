@@ -33,11 +33,20 @@ def flags(name) = ARGV.each_index.select { ARGV[it] == name }.map { ARGV[it + 1]
 
 def pr!(state, ref) = state["prs"][ref.to_s[/(\d+)\z/, 1].to_s] || fail_with("GraphQL: Could not resolve to a PullRequest with the number of #{ref}.")
 
+# `statusCheckRollup` as GraphQL words it, from the buckets a spec set for `gh pr checks`.
+def rollup(checks)
+  checks.map do |check|
+    concluded = { "pass" => "SUCCESS", "fail" => "FAILURE", "skipping" => "SKIPPED" }[check["bucket"]]
+    { "__typename" => "CheckRun", "name" => check["name"], "status" => concluded ? "COMPLETED" : "IN_PROGRESS", "conclusion" => concluded }
+  end
+end
+
 def row(number, pull)
   { "number" => number.to_i, "title" => pull["title"], "url" => pull["url"], "headRefName" => pull["branch"],
     "headRefOid" => pull.fetch("head", "c0ffee#{number.to_i}"),
     "files" => [], "state" => pull["state"], "isDraft" => false, "mergedAt" => pull["merged_at"], "body" => "",
     "labels" => pull["labels"].map { { "name" => it } },
+    "statusCheckRollup" => rollup(pull.fetch("checks", [])),
     "mergeStateStatus" => pull.fetch("merge_state", "CLEAN"),
     "baseRefName" => pull.fetch("base", "main"),
     "mergeCommit" => pull["merge_commit"] && { "oid" => pull["merge_commit"] } }

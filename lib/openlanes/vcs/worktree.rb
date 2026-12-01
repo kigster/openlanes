@@ -184,6 +184,26 @@ module OpenLanes
         outcome
       end
 
+      # Bring a plan's checkout to its branch as the remote has it, for a
+      # reviewer about to read a pull request somebody pushed to: a fetch
+      # and a fast-forward, and nothing pushed. Where {#refresh} rebases
+      # onto the default branch, and its caller pushes the result, this only
+      # ever receives. A checkout that cannot fast-forward (local commits,
+      # or changes in the way) is left as it is and said: the reviewer's
+      # packet still carries the pull request's diff.
+      #
+      # @param checkout [OpenLanes::Vcs::Worktree::Checkout]
+      # @return [Symbol] `:current`, `:followed`, or `:behind` when it could
+      #   not be brought up
+      def follow(checkout)
+        outcome = Refresh.follow(checkout.path, checkout.branch)
+        ordinal = checkout.ordinal.to_s
+        remote = "#{Refresh::REMOTE}/#{checkout.branch}"
+        UI.log("worktree: fast-forwarded to #{remote}", plan: ordinal) if outcome == :followed
+        UI.log("worktree: could not fast-forward to #{remote}; the review reads the checkout as it is", level: :warn, plan: ordinal) if outcome == :behind
+        outcome
+      end
+
       # Copy in the files git ignores and a new checkout therefore lacks: `.env`
       # and friends, and credential keys.
       #

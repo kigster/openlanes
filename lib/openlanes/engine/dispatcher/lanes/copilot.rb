@@ -36,9 +36,13 @@ module OpenLanes
           # @raise [OpenLanes::Error] when an agent is working it, or it is not on this node's board
           def restart_plan(ordinal)
             ordinal = ordinal.to_s
-            runner.add_plan(restartable!(ordinal).feature.ordinal)
-            mutex.synchronize { history.delete_if { |(plan, _), _| plan == ordinal } }
-            finished_plans.delete(ordinal)
+            subject = restartable!(ordinal)
+            runner.add_plan(subject.feature.ordinal)
+            # A plan under review is read again from the first group on: the
+            # verdicts it has are taken back on disk too, or the later group
+            # started beside the first on the strength of the old ones.
+            runner.reviews.hand_back!(subject) if subject.status.key == OpenLanes::Engine::Reviews::STATE && !runner.dry_run?
+            forget_plan(ordinal)
             wake!
           end
 

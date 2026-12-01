@@ -334,6 +334,57 @@ RSpec.describe OpenLanes::Vcs::Refresh, :origin do
     end
   end
 
+  # A reviewer reads the head the pull request has, and the harness pushes
+  # nothing to get it there.
+  describe OpenLanes::Vcs::Worktree, "#follow" do
+    let(:logged) { [] }
+
+    def pushed = git!(main, "ls-remote", "origin", "refs/heads/#{checkout.branch}").split.first
+
+    # Somebody else's commit on the plan's branch, as GitHub would have it.
+    def push_to_branch
+      git!(upstream, "fetch", "-q", "origin", checkout.branch)
+      git!(upstream, "checkout", "-q", "-B", "theirs", "FETCH_HEAD")
+      commit_file(upstream, "lib/pushed.rb", "# pushed\n").tap { git!(upstream, "push", "-q", "origin", "HEAD:#{checkout.branch}") }
+    end
+
+    before do
+      allow(OpenLanes::UI).to receive(:log) { |message, **fields| logged << [message, fields] }
+      git!(checkout.path, "push", "-q", "origin", checkout.branch)
+    end
+
+    it "fast-forwards the checkout to the pushed head, and pushes nothing" do
+      sha = push_to_branch
+
+      aggregate_failures do
+        expect(worktrees.follow(checkout)).to eq(:followed)
+        expect([head, pushed]).to eq([sha, sha])
+        expect(logged.last).to eq(["worktree: fast-forwarded to origin/#{checkout.branch}", { plan: "008.01" }])
+      end
+    end
+
+    it "leaves a checkout that is already there alone, and says nothing" do
+      expect { expect(worktrees.follow(checkout)).to eq(:current) }.not_to(change { [head, logged.size] })
+    end
+
+    it "leaves a checkout with commits of its own as it is, and says so" do
+      theirs = push_to_branch
+      mine = commit_file(checkout.path, "lib/mine.rb", "# mine\n")
+
+      aggregate_failures do
+        expect(worktrees.follow(checkout)).to eq(:behind)
+        expect([head, pushed]).to eq([mine, theirs])
+        expect(logged.last.first).to include("could not fast-forward to origin/#{checkout.branch}")
+        expect(logged.last.last).to eq(level: :warn, plan: "008.01")
+      end
+    end
+
+    it "is behind when the remote cannot be fetched" do
+      git!(main, "remote", "remove", "origin")
+      expect(worktrees.follow(checkout)).to eq(:behind)
+    end
+  end
+
   describe OpenLanes::Vcs::Worktree do
     it "logs every refresh that did something, under the plan's number" do
       logged = []

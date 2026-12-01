@@ -19,30 +19,16 @@ module OpenLanes
     # Only this class labels the pull request for a verdict. A reviewer
     # reports, never labels, so three reviewers cannot race each other's
     # labels, and the label always says what the round said.
+    #
+    # A passing round whose pull request has CI still running is held, not
+    # refused: the plan stays 👀 and {#held} finds the round again on every
+    # later look, in this engine or the next, until CI answers (issue #303).
     class Reviews
       # An agent with this `phase:` is a reviewer.
       PHASE = "review"
 
       # The state every reviewer works the pull request in.
       STATE = :in_review
-
-      # What a round came to.
-      #
-      # @!attribute [r] verdict
-      #   @return [Plans::Verdict, nil] nil while reviewers are still to report
-      # @!attribute [r] pending
-      #   @return [Array<String>] the reviewers still to report
-      # @!attribute [r] target
-      #   @return [Symbol, nil] `:approved`, `:rejected` or `:slop`; nil while pending
-      # @!attribute [r] note
-      #   @return [String] one line for the attempt
-      Decision = Data.define(:verdict, :pending, :target, :note) do
-        # @return [Boolean]
-        def pending? = !pending.empty?
-      end
-
-      # A note that sends the plan to be rewritten, not back to its builders.
-      SLOP = /\A\W*slop\b/i
 
       # @param agents [Agents::Registry]
       # @param review [Vcs::Review, nil] labels the pull request; nil in a run
@@ -52,11 +38,17 @@ module OpenLanes
       #   that publishes nothing, where there is no CI to wait for
       # @param changes [#call] `(subject) -> Array<String>, nil`, the files the
       #   plan's diff touches; nil means unknown, which every reviewer watches
-      def initialize(agents:, review: nil, builds: nil, changes: ->(_) {})
+      # @param ci_pending_limit [Numeric, #call] seconds a held round waits
+      #   for CI before it is said to a person, see {Config#ci_pending_limit}:
+      #   the one ceiling verification's own wait for CI has
+      def initialize(agents:, review: nil, builds: nil, changes: ->(_) {}, # rubocop:disable Metrics/ParameterLists -- one seam each, wired by the run or replaced by a spec
+        ci_pending_limit: Config::DEFAULT_CI_PENDING_HOURS * 3600.0)
         @agents = agents
         @labels = Labels.new(review)
+        @conclusion = Conclusion.new(@labels, mail: ->(subject, number, comments) { RejectionMail.new(agents:).call(subject, number:, comments:) })
         @build = Build.new(builds)
         @changes = changes
+        @pending_limit = ci_pending_limit
       end
 
       # Whether +agent+ may start on +subject+ now. A review round runs in
@@ -129,8 +121,23 @@ module OpenLanes
         Decision.new(verdict: nil, pending:, target: nil, note: "#{vote.word}; waiting for #{pending.join(", ")}")
       end
 
+      # The head of each open pull request of +subject+, as GitHub has it
+      # now: the source the merge gate pins a merge to. A reviewer's start
+      # records it ({Dispatcher::Start::Record}), before the packet it will
+      # read is built, so what a verdict is recorded for is what the
+      # reviewer was given. Read as the verdict was signed, a commit pushed
+      # while the reviewer read had its head recorded under a review of the
+      # one before it.
+      #
+      # @param subject [Plans::Subject]
+      # @return [Hash{String => String}, nil] by number; nil when there is
+      #   none, or GitHub did not say
+      def heads(subject) = @labels.heads(subject)
+
       # Writes +note+ on +agent+'s stage as its verdict in the plan's
-      # current review round, before anything is decided from it.
+      # current review round, before anything is decided from it. A stage
+      # whose start could not read the head ({#heads}) is given it now,
+      # the earliest GitHub answers.
       #
       # @param subject [Plans::Subject]
       # @param agent [Agents::Agent]
@@ -139,30 +146,73 @@ module OpenLanes
       # @return [void]
       def vote!(subject, agent, round, note)
         state = Plans::PlanState.for(subject.feature.path)
-        state.stage!(agent: agent.name, round:, verdict: note, review: state.read["moves"].to_i)
+        known = state.stages.rfind { it["agent"] == agent.name && it["round"] == round }&.fetch("heads", nil)
+        state.stage!(agent: agent.name, round:, verdict: note, review: state.read["moves"].to_i, heads: known ? nil : heads(subject))
         nil
       end
 
       # @param subject [Plans::Subject]
       # @param labels [Array<Plans::ReviewLabel>]
-      # @return [String, nil] why a passing label was refused
+      # @return [Labels::Refusal, Labels::Unasked, nil] why a label did not go on
       def label(subject, labels) = @labels.put(subject, labels)
 
-      # Labels the pull request for a decided round. A passing label refused
-      # while CI is red or pending turns the round into a rejection: the
-      # reviewers judged code CI has not passed.
+      # Says a decided round on the pull request, once GitHub has had its
+      # say ({Conclusion}). A passing round is not always applied: red CI or
+      # a person's `review-rejected` turns it into a rejection; while CI is
+      # pending, or GitHub cannot be asked, it is held; and one whose
+      # verdicts were given on another head is reopened. Nothing is
+      # labelled when it is held, the plan stays 👀, and the round is
+      # concluded again later ({#held}). Pending once rejected too, and a
+      # push made as the last reviewers started sent a unanimous pass back
+      # to builders with nothing to fix (#303).
       #
       # @param subject [Plans::Subject]
       # @param decision [Decision] decided, not pending
-      # @return [Decision] the one the pull request now carries
-      def conclude(subject, decision)
-        refused = label(subject, decision.verdict.labels)
-        label(subject, [Plans::ReviewLabel::REJECTED]) if refused
-        # security-reviewer's own verdict, beside whatever the round came to.
-        label(subject, [decision.verdict.opsec].compact)
-        return decision unless refused
+      # @return [Decision] the one the pull request now carries, or a held
+      #   or reopened one
+      def conclude(subject, decision) = @conclusion.call(subject, decision, Ballots.new(subject, reviewers(subject).map(&:name)))
 
-        decision.with(target: :rejected, note: "#{decision.note}; rejected: #{refused}")
+      # Takes back every verdict of this visit to 👀: each reviewer's round
+      # is handed back, so the verdicts no longer count ({Ballots}) and the
+      # reviewers may start again, in this engine or the next
+      # ({Plans::Rounds} does not count such a round as spent). A later
+      # group then waits for the first one's new verdict ({#due?}); left
+      # counting, the old one started both groups in the same tick.
+      #
+      # @param subject [Plans::Subject]
+      # @return [void]
+      def hand_back!(subject)
+        names = @agents.for_status(Plans::STATUS_BY_KEY.fetch(STATE)).select { reviewer?(it) }.map(&:name)
+        Plans::PlanState.for(subject.feature.path).update do |data|
+          data["stages"].each { it["handed_back"] = true if names.include?(it["agent"]) && it["review"] == data["moves"].to_i }
+        end
+        nil
+      end
+
+      # A round turned out to have been given on another head than the
+      # pull request has: its verdicts are taken back ({#hand_back!}), and
+      # the pull request says it is being read again.
+      #
+      # @param subject [Plans::Subject]
+      # @return [void]
+      def reopen!(subject)
+        hand_back!(subject)
+        started(subject)
+      end
+
+      # The passing round +subject+ is held on, read off what is on disk.
+      #
+      # @param subject [Plans::Subject]
+      # @return [Hold::Held, nil] nil when the plan waits on nothing of the kind
+      def held(subject) = Hold.new(self).call(subject)
+
+      # @param held [Hold::Held]
+      # @param now [Time]
+      # @return [Boolean] whether CI has kept the round waiting past
+      #   `ci_pending_hours`; it is waited on all the same
+      def stalled?(held, now: Time.now)
+        limit = @pending_limit
+        held.stalled?(now, limit.respond_to?(:call) ? limit.call : limit)
       end
 
       # The first group of reviewers has passed the pull request and a later
@@ -218,13 +268,7 @@ module OpenLanes
       #
       # @param subject [Plans::Subject]
       # @return [Hash{String => String}]
-      def round(subject)
-        data = Plans::PlanState.for(subject.feature.path).read
-        moves = data["moves"].to_i
-        names = reviewers(subject).map(&:name)
-        data["stages"].select { names.include?(it["agent"]) && it["verdict"] && it["review"] == moves }
-                      .to_h { [it["agent"], it["verdict"]] }
-      end
+      def round(subject) = Ballots.new(subject, reviewers(subject).map(&:name)).notes
 
       # A stage-1 rejection or slop decides the round at once: no stage-2
       # reviewer is started on code that is going back anyway.
@@ -242,23 +286,11 @@ module OpenLanes
 
       # @param notes [Hash{String => String}]
       # @return [Plans::Verdict]
-      def votes(notes) = Plans.verdict(notes.map { |name, said| Plans::Verdict.vote(agent: name, note: said) })
+      def votes(notes) = Decision.votes(notes)
 
       # @param notes [Hash{String => String}] every reviewer's note, by name
       # @return [Decision]
-      def decided(notes)
-        verdict = votes(notes)
-        Decision.new(verdict:, pending: [], target: target(verdict, notes.values), note: "review #{verdict.names.join(" + ")}")
-      end
-
-      # @param verdict [Plans::Verdict]
-      # @param notes [Array<String>]
-      # @return [Symbol]
-      def target(verdict, notes)
-        return :approved if verdict.passing?
-
-        notes.any? { it.match?(SLOP) } ? :slop : :rejected
-      end
+      def decided(notes) = Decision.of(notes)
     end
   end
 end

@@ -122,7 +122,27 @@ module OpenLanes
           end
         end
 
+        # Fetch +branch+ and fast-forward the checkout to it. Nothing is
+        # rebased, and nothing is pushed.
+        #
+        # @param path [String] a checkout on +branch+
+        # @param branch [String]
+        # @return [Symbol] `:current`, `:followed`, or `:behind` when the
+        #   fetch failed or the checkout cannot fast-forward
+        def follow(path, branch)
+          return :behind unless fetch_within("git", "-C", path, "fetch", "--quiet", REMOTE, branch)
+
+          before = head_of(path)
+          merged = system("git", "-C", path, "merge", "--ff-only", "--quiet", "FETCH_HEAD", out: File::NULL, err: File::NULL)
+          return :behind unless merged
+
+          head_of(path) == before ? :current : :followed
+        end
+
         private
+
+        # @return [String] the checkout's HEAD
+        def head_of(path) = Open3.capture2("git", "-C", path, "rev-parse", "HEAD", err: File::NULL).first.strip
 
         # Run a fetch, killing its whole process group (git, and the ssh or
         # credential helper it started) once it has run past {FETCH_TIMEOUT}.

@@ -52,6 +52,51 @@ RSpec.describe OpenLanes::Execution::ReviewPacket, :tree do
     expect(github).to have_received(:diff).once
   end
 
+  # A commit under a verdict that waited for CI is read without the folder
+  # moving. Named by the round alone, the second reading got the first
+  # one's diff, and signed the new head for it.
+  describe "a round reviewed again on another head" do
+    let(:state) { OpenLanes::Plans::PlanState.for(plan.feature.path) }
+    let(:heads) { ["c0ffee12"] }
+    let(:first) { packet.call(plan) }
+
+    def began(head) = state.stage!(agent: "staff-reviewer", round: 1, reset: true, status: "Started", heads: { "12" => head })
+
+    before do
+      allow(github).to receive(:diff) { file_diff("lib/at_#{heads.last}.rb") }
+      began("c0ffee12")
+      first
+      state.update { |data| data["stages"].each { it["handed_back"] = true } }
+      heads << "deadbee0"
+    end
+
+    it "builds a packet from the head the reviewer was started on, and drops the old one" do
+      began("deadbee0")
+
+      aggregate_failures do
+        expect(first).to include("lib/at_c0ffee12.rb")
+        expect(packet.call(plan)).to include("lib/at_deadbee0.rb")
+        expect(Dir.children(packets).size).to eq(1)
+      end
+    end
+
+    it "gives every reviewer of that head the one packet" do
+      began("deadbee0")
+      again = packet.call(plan)
+      state.stage!(agent: "design-reviewer", round: 1, reset: true, status: "Started", heads: { "12" => "deadbee0" })
+
+      expect(packet.call(plan)).to eq(again)
+      expect(github).to have_received(:diff).twice
+    end
+
+    it "is named by the round alone when no start could read a head" do
+      state.stage!(agent: "staff-reviewer", round: 1, reset: true, status: "Started")
+      packet.call(plan)
+
+      expect(Dir.children(packets)).to all(match(/-007\.00-r\d+\.md\z/))
+    end
+  end
+
   it "builds a new packet once the folder has moved, and drops the old one" do
     packet.call(plan)
     moved = plan.machine.promote!(:rejected).then { OpenLanes::Plans::Tree.new(dir: plans_root).subjects.first }

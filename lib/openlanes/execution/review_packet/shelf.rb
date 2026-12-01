@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "fileutils"
 
 module OpenLanes
@@ -25,6 +26,34 @@ module OpenLanes
           # @param env [Hash]
           # @return [String]
           def dir(env = ENV) = File.join(Runtime.state_home(env), "openlanes", "packets")
+
+          # @param subject [Plans::Subject]
+          # @return [String] one file name per plan and review round
+          def name_for(subject)
+            feature = subject.feature
+            plans = Digest::SHA256.hexdigest(File.expand_path(File.dirname(feature.path)))[0, 12]
+            state = Plans::PlanState.for(feature.path)
+            "#{plans}-#{feature.ordinal}-r#{state.moves}#{head_of(state)}.md"
+          end
+
+          # The heads the newest reviewer's start recorded, as a name part. A
+          # round can be reviewed again without the folder moving, when a commit
+          # lands under a verdict that was waiting for CI, and named by `moves`
+          # alone the second reading was handed the first one's diff, and signed
+          # the new head for it.
+          #
+          # The head is read before the diff is fetched, so a diff newer than
+          # its name is possible and one older is not: a verdict can then only
+          # be recorded for a head older than what was read, which the
+          # conclusion finds and reviews again.
+          #
+          # @param state [Plans::PlanState]
+          # @return [String] empty when no start could read a head
+          def head_of(state)
+            heads = state.stages.rfind { it["heads"] && !it["handed_back"] }&.fetch("heads") or return ""
+
+            "-#{Digest::SHA256.hexdigest(heads.sort.flatten.join(" "))[0, 12]}"
+          end
         end
 
         # @param dir [String]
@@ -33,6 +62,7 @@ module OpenLanes
         end
 
         # @param name [String] the packet's file name, ending `-r<moves>.md`
+        #   or `-r<moves>-<head digest>.md`
         # @return [String, nil] the kept packet, nil when none can be trusted
         def read(name)
           path = File.join(@dir, name)
@@ -55,7 +85,7 @@ module OpenLanes
           return UI.log("review packet not kept: #{@dir} is not a private directory of yours", level: :warn) unless private?
 
           path = File.join(@dir, name)
-          FileUtils.rm_f(Dir.glob(path.sub(/-r\d+\.md\z/, "-r*.md")))
+          FileUtils.rm_f(Dir.glob(path.sub(/-r\d+(-\h+)?\.md\z/, "-r*.md")))
           File.write("#{path}.tmp", text, perm: 0o600)
           File.rename("#{path}.tmp", path)
         rescue SystemCallError => e

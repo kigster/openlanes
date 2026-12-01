@@ -16,6 +16,10 @@ class FakeReviewGitHub
 
   def checks(**) = buckets.map { |b| { name: "ci", bucket: b } }
 
+  def standing(_ref) = {}
+
+  def review_comments(**) = [{ author: "a-person", body: "No.", url: "u" }]
+
   def swap_label(number:, add:, repo: nil, remove: [])
     @writes << [number, repo, add.name, remove]
     @labels_on = (@labels_on - remove.map(&:to_s)) | [add.name]
@@ -68,6 +72,64 @@ RSpec.describe OpenLanes::Vcs::Review do
       review.call(pr: "12", label: "review-addressed")
 
       expect(github.labels_on).to eq(%w[bug review-addressed])
+    end
+  end
+
+  # What a verdict is checked against before it is applied.
+  describe "#standing" do
+    subject(:standing) { review.standing(pr: "https://github.com/example/repo/pull/12") }
+
+    let(:row) { { number: 12, open: true, head: "c0ffee12", labels: %w[review-rejected bug], checks: [{ name: "ci", bucket: "pending" }] } }
+
+    before { allow(github).to receive(:standing).with("https://github.com/example/repo/pull/12").and_return(row) }
+
+    it "is the pull request as GitHub has it now" do
+      expect(standing).to have_attributes(pr: 12, open?: true, head: "c0ffee12", rejected?: true, ci: :pending, blocked: "CI pending")
+    end
+
+    it "says what red CI has against it, and nothing of green" do
+      row[:checks] = [{ name: "ci", bucket: "fail" }]
+      green = standing.with(checks: [{ name: "ci", bucket: "pass" }])
+      expect([standing.ci, standing.blocked, green.ci, green.blocked]).to eq([:red, "CI is red", :green, nil])
+    end
+
+    # One read is all a waiting verdict costs: its labels and checks are
+    # not asked for a second time.
+    it "is what a label is checked against, with nothing read again" do
+      allow(github).to receive(:labels).and_call_original
+      allow(github).to receive(:checks).and_call_original
+      result = review.call(pr: "12", label: "review-approved", standing:)
+
+      aggregate_failures do
+        expect(result).to have_attributes(refused?: true, ci: :pending, from: %w[review-rejected])
+        expect(github).not_to have_received(:labels)
+        expect(github).not_to have_received(:checks)
+      end
+    end
+
+    it "is what review-in-progress is looked for in" do
+      allow(github).to receive(:labels).and_call_original
+      aggregate_failures do
+        expect(review.finish(pr: "12", standing:)).to be(false)
+        expect(review.finish(pr: "12", standing: standing.with(labels: %w[review-in-progress]))).to be(true)
+        expect(github).not_to have_received(:labels)
+      end
+    end
+
+    it "is not rejected without the label" do
+      row[:labels] = %w[review-approved]
+      expect(standing).not_to be_rejected
+    end
+
+    it "raises when GitHub cannot be asked, and answers nothing" do
+      allow(github).to receive(:standing).and_raise(OpenLanes::Error, "could not read pull request 12")
+      expect { standing }.to raise_error(OpenLanes::Error, /could not read/)
+    end
+  end
+
+  describe "#comments" do
+    it "is what people wrote on the pull request" do
+      expect(review.comments(pr: "https://github.com/example/repo/pull/12")).to eq([{ author: "a-person", body: "No.", url: "u" }])
     end
   end
 

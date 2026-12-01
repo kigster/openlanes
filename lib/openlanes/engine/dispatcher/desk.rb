@@ -47,7 +47,7 @@ module OpenLanes
         def_delegators :@budgeting, :budget_refusal, :announce_budget, :budget_holds
         def_delegators :@fences, :untouchable, :verifying_now, :arbitrating_now, :waiting
         def_delegators :@fences, :locked_elsewhere?, :held_outside?
-        def_delegators :@rounds, :resume, :remember, :forget_round
+        def_delegators :@rounds, :resume, :remember, :forget_round, :forget_plan
         def_delegators :@round_ledger, :past_rounds, :next_round
         def_delegator :@failed_starts, :hold, :failed_start_hold
         def_delegator :@failed_starts, :streak, :failed_streak

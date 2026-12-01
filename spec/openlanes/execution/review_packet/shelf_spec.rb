@@ -29,6 +29,14 @@ RSpec.describe OpenLanes::Execution::ReviewPacket::Shelf do
     expect(Dir.children(dir).sort).to eq(%w[abc-007.00-r4.md abc-008.00-r1.md])
   end
 
+  it "drops a round kept under another head of the same plan" do
+    shelf.keep("abc-007.00-r3-0123456789ab.md", "old head")
+    shelf.keep("abc-007.00-r3.md", "no head")
+    shelf.keep("abc-007.00-r3-ba9876543210.md", "new head")
+
+    expect(Dir.children(dir)).to eq(%w[abc-007.00-r3-ba9876543210.md])
+  end
+
   it "logs, and does not raise, when the directory cannot be made" do
     File.write(dir, "a file where the directory should be")
     allow(OpenLanes::UI).to receive(:log)

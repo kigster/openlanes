@@ -396,6 +396,53 @@ RSpec.describe OpenLanes::Vcs::GitHub do
     end
   end
 
+  # One read for all a waiting verdict is checked against.
+  describe "#standing" do
+    let(:command) { instance_double(TTY::Command) }
+    let(:rollup) do
+      [{ __typename: "CheckRun", name: "test", status: "COMPLETED", conclusion: "SUCCESS" },
+       { __typename: "CheckRun", name: "e2e", status: "IN_PROGRESS", conclusion: nil },
+       { __typename: "StatusContext", context: "ci/circleci: linter", state: "FAILURE" }]
+    end
+    let(:payload) do
+      { number: 12, state: "OPEN", mergedAt: nil, headRefOid: "c0ffee12", labels: [{ name: "review-in-progress" }], statusCheckRollup: rollup }.to_json
+    end
+
+    before { allow(command).to receive(:run).and_return(instance_double(TTY::Command::Result, out: payload)) }
+
+    it "is the head, the labels and the checks of an open pull request, in one call" do
+      standing = described_class.new(command:).standing("12")
+
+      aggregate_failures do
+        expect(command).to have_received(:run).with("gh", "pr", "view", "12", "--json", "number,state,mergedAt,headRefOid,labels,statusCheckRollup").once
+        expect(standing).to include(number: 12, open: true, head: "c0ffee12", labels: %w[review-in-progress])
+        expect(standing[:checks]).to eq([{ name: "test", bucket: "pass" }, { name: "e2e", bucket: "pending" }, { name: "ci/circleci: linter", bucket: "fail" }])
+      end
+    end
+
+    it "reads its checks as `gh pr checks` would have given them" do
+      expect(OpenLanes::Vcs::CiGate.verdict(described_class.new(command:).standing("12")[:checks])).to eq(:red)
+    end
+
+    context "when the pull request was merged" do
+      let(:payload) { { number: 12, state: "MERGED", mergedAt: "2026-08-01T10:00:00Z", headRefOid: "c0ffee12", labels: [], statusCheckRollup: nil }.to_json }
+
+      it "is not open, and has no checks" do
+        expect(described_class.new(command:).standing("12")).to include(open: false, checks: [])
+      end
+    end
+
+    it "raises when gh fails, or says nothing" do
+      allow(command).to receive(:run).and_return(instance_double(TTY::Command::Result, out: " "))
+      expect { described_class.new(command:).standing("12") }.to raise_error(OpenLanes::Error)
+    end
+
+    it "raises on what is not JSON" do
+      allow(command).to receive(:run).and_return(instance_double(TTY::Command::Result, out: "<html>"))
+      expect { described_class.new(command:).standing("12") }.to raise_error(OpenLanes::Error, /could not read pull request 12/)
+    end
+  end
+
   describe "#pull_request" do
     let(:payload) do
       { number: 12, title: "Add health checks", url: "https://github.com/o/r/pull/12",
