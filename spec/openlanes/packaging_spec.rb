@@ -64,6 +64,20 @@ RSpec.describe "packaging" do
   describe "the gem's files" do
     let(:files) { Gem::Specification.load(File.join(root, "openlanes.gemspec")).files }
 
+    # The directories code reads from disk once installed: each is named by a
+    # `__dir__` or GEM_ROOT path somewhere in lib/.
+    let(:runtime_dirs) { %w[lib agents schemas evals/cases skills exe libexec] }
+
+    # Tracked under runtime_dirs and left out of the gem on purpose. The one
+    # place such a file is named, each with the reason it is safe to leave.
+    let(:unshipped) do
+      {
+        # The same schema as openlanes-config.schema.json, in YAML.
+        # Config::Schema reads the JSON, and nothing in lib/ reads this one.
+        "schemas/openlanes-config.schema.yaml" => "the YAML twin of the shipped .json schema"
+      }
+    end
+
     it "ships the Brewfile" do
       expect(files).to include("Brewfile")
     end
@@ -74,6 +88,76 @@ RSpec.describe "packaging" do
 
     it "ships nothing from bin/ but ol-tee" do
       expect(files.grep(%r{\Abin/})).to eq(["bin/ol-tee"])
+    end
+
+    # Issue 299: the gemspec globbed lib/**/*.rb, so the CI scaffold's ERB
+    # templates stayed behind and `ol init` crashed from an installed gem
+    # while the suite, which runs the checkout, stayed green. The eval
+    # fixtures' .openlanes.yml went the same way, past a glob that skips
+    # dotfiles. Asked of every directory the runtime reads rather than of
+    # those files, so the next data file put beside the code that reads it
+    # fails here instead of in somebody's terminal.
+    it "ships every file git tracks in the directories the runtime reads" do
+      # `git ls-files` is the only list of what belongs here that no glob wrote, so this needs a checkout, not a `git archive` export.
+      out, status = Open3.capture2("git", "ls-files", "-z", "--", *runtime_dirs, chdir: root)
+      tracked = out.split("\0")
+
+      expect([status.success?, tracked]).to match([true, include("lib/openlanes.rb")])
+      expect(tracked - files - unshipped.keys).to be_empty
+    end
+
+    it "allows no file to stay out of the gem that is gone, or shipped after all" do
+      expect(unshipped.keys.select { File.file?(File.join(root, it)) } - files).to eq(unshipped.keys)
+    end
+
+    # The checkout cannot answer whether the gem works: it holds every file,
+    # shipped or not. This lays out only what the gemspec lists, as
+    # `gem install` would, and runs that copy's own executable.
+    context "when laid out as an install, holding only the files the gemspec lists" do
+      let(:top) { File.realpath(Dir.mktmpdir("openlanes-packaging")) }
+      let(:installed) { File.join(top, "gem") }
+      let(:env) { { "ANTHROPIC_API_KEY" => nil, "OPENAI_API_KEY" => nil, "NO_COLOR" => "1" } }
+
+      before do
+        files.each do |file|
+          target = File.join(installed, file)
+          FileUtils.mkdir_p(File.dirname(target))
+          # cp follows exe/ol and exe/lanes to the file they name, which is
+          # what an install writes in their place.
+          FileUtils.cp(File.join(root, file), target, preserve: true)
+        end
+      end
+
+      after { FileUtils.rm_rf(top) }
+
+      # @param provider [Symbol] what the project is for, which names its folder
+      # @return [String] a Ruby project with nothing in it but a Gemfile
+      def project(provider)
+        File.join(top, "project-#{provider}").tap do |repo|
+          FileUtils.mkdir_p(File.join(repo, ".git"))
+          File.write(File.join(repo, "Gemfile"), "source 'https://rubygems.org'\n")
+        end
+      end
+
+      it "scaffolds the CI file for every provider `init` offers" do
+        OpenLanes::Setup::CiScaffold::PATHS.each do |provider, path|
+          repo = project(provider)
+          argv = %W[init --no-setup -y --ci #{provider} --merge-by auto --quality mvp]
+          _out, err, status = Open3.capture3(env, File.join(installed, "exe", "openlanes"), *argv, chdir: repo, stdin_data: "")
+
+          expect([provider, status.exitstatus, err]).to match([provider, 0, satisfy { !it.include?("Error") }])
+          expect(File.read(File.join(repo, path))).to include("bundle exec rspec")
+        end
+      end
+
+      # The recorded repo holds a .openlanes.yml, and the case holds every
+      # file untouched: without the dotfile the passing recording scores FAIL.
+      it "scores a recording whose repo holds a dotfile as the checkout does" do
+        repo = project(:eval)
+        out, err, status = Open3.capture3(env, File.join(installed, "exe", "openlanes"), "eval", "-c", "coverage-minimum", chdir: repo)
+
+        expect([status.exitstatus, out + err]).to match([0, include("9/9").and(include("PASS"))])
+      end
     end
 
     it "keeps bin/setup bundling the same Brewfile in a checkout" do
