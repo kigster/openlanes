@@ -111,6 +111,31 @@ RSpec.describe OpenLanes::Engine::AgentLocks do
     end
   end
 
+  describe "#claim" do
+    it "answers what the register said, so the caller can say why a plan was not started" do
+      mismatch = outcome(:mismatch, "this tree's locks live in file; run: alock switch-backend redis")
+      allow(adapter).to receive(:acquire).and_return(mismatch)
+      allow(OpenLanes::UI).to receive(:log)
+
+      aggregate_failures do
+        expect(locks.claim(folder, "x")).to eq(mismatch)
+        expect(adapter).to have_received(:acquire).with("003.00━━🟡━━❯tax-rule-dsl/**", "x", dir: plans, as: "openlanes@test")
+        expect(OpenLanes::UI).not_to have_received(:log)
+      end
+    end
+  end
+
+  describe "#bind" do
+    it "asks the register to bind the checkout the plans are in" do
+      allow(adapter).to receive(:bind).and_return(outcome(:done))
+
+      aggregate_failures do
+        expect(locks.bind).to eq(outcome(:done))
+        expect(adapter).to have_received(:bind).with(File.realpath(root))
+      end
+    end
+  end
+
   describe "#acquire and #release" do
     it "claims the folder and everything in it, as the engine" do
       allow(adapter).to receive(:acquire).and_return(outcome(:done))
