@@ -30,10 +30,19 @@ module OpenLanes
 
           private
 
-          # This round's closing line, or nil when the last one is an earlier round's.
+          # This round's closing line, or nil when the last one is an earlier
+          # round's: another number, or the same number signed before this
+          # round was dispatched ({Plans::Ledger.closing}).
           def entry_for(task, reading)
-            entry = Plans::Ledger.last_for(reading, task.agent.name)
-            entry if entry.nil? || entry.round == task.round
+            Plans::Ledger.closing(reading, task.agent.name, round: task.round, since: dispatched_at(task))
+          end
+
+          # The agent's ledger mark on the round's stage, which a restarted
+          # engine reads as this one does.
+          def dispatched_at(task)
+            subject = fresh(task) or return nil
+            Plans::PlanState.for(subject.feature.path).stages
+                            .rfind { it["agent"] == task.agent.name && it["round"] == task.round }&.fetch("ledger", nil)
           end
 
           def noted(attempt, reading)

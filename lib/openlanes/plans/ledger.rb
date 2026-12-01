@@ -249,6 +249,42 @@ module OpenLanes
                  .max_by { |e| [e.at, files.index(e.file), e.line] }
         end
 
+        # Where an agent's signing stands: how many lines it has, and its
+        # last. Noted on a round's stage as the round is dispatched, so the
+        # line that closes the round can be told from one that was already
+        # there ({closing}).
+        #
+        # @param reading [OpenLanes::Plans::Ledger::Reading]
+        # @param agent [String]
+        # @return [String]
+        def mark(reading, agent)
+          last = last_for(reading, agent) or return "0"
+          "#{reading.entries.count { it.agent == agent }}:#{last.at.iso8601}:#{last.status}:#{last.round}"
+        end
+
+        # The line that closes one round: the agent's last, when it carries
+        # the round's number and was signed since the round was dispatched.
+        #
+        # The number alone does not say whose line it is. Rounds are numbered
+        # from 1 on each visit of a plan to a state, so a reviewer's round 1
+        # after the builder's fix shares its number with its round 1 before
+        # it. A round that ended without signing was settled with the earlier
+        # visit's line: one `rejected 1/2` was read again as every later
+        # round's verdict, and the plan went back to the builder each time
+        # without the count of rejections moving.
+        #
+        # @param reading [OpenLanes::Plans::Ledger::Reading]
+        # @param agent [String]
+        # @param round [Integer]
+        # @param since [String, nil] the agent's {mark} when the round was
+        #   dispatched; nil for a round dispatched before marks were noted,
+        #   which is matched by its number alone
+        # @return [OpenLanes::Plans::Ledger::Entry, nil]
+        def closing(reading, agent, round:, since: nil)
+          entry = last_for(reading, agent) or return nil
+          entry if entry.round == round && mark(reading, agent) != since
+        end
+
         # The `next:` that belongs to an entry: same file, a later line, and no
         # other entry between the two. A handoff written under somebody else's
         # entry is not this agent's handoff.
