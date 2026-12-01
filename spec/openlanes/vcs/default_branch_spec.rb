@@ -155,6 +155,24 @@ RSpec.describe OpenLanes::Vcs::DefaultBranch do
 
       expect(resolved).to eq("master")
     end
+
+    # A run asks on every tick: a broken file was parsed again each time.
+    it "parses a file that cannot be used once, until it changes" do
+      configure("no_such_key: 1\n")
+      allow(OpenLanes::Config).to receive(:load).and_call_original
+      3.times { resolved }
+
+      expect(OpenLanes::Config).to have_received(:load).once
+    end
+
+    it "sees a broken file mended" do
+      configure("no_such_key: 1\n")
+      resolved
+      configure("default_branch: release\n")
+      File.utime(Time.now + 5, Time.now + 5, OpenLanes::Project.config_path(repo))
+
+      expect(resolved).to eq("release")
+    end
   end
 
   it "takes whatever names the configured branch, for a caller that has its own" do

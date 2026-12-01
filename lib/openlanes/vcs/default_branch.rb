@@ -47,17 +47,28 @@ module OpenLanes
         # worktree holds it only once it is committed; and reread only when
         # it changes, because a run asks on every tick. A file that cannot
         # be parsed names no branch: every command refuses such a file on
-        # its own way in, and the tick must not die of it.
+        # its own way in, and the tick must not die of it. That answer is
+        # remembered like any other, so a broken file costs one parse for
+        # each time it is edited, not one for each tick.
         #
         # @param path [String] any checkout of the repository
-        # @return [String, nil] nil when the file is missing or names none
+        # @return [String, nil] nil when the file is missing, cannot be
+        #   parsed, or names none
         def configured(path)
           root = Project.main_checkout(path) || path
           file = Project.config_path(root)
           key = [file, File.file?(file) && File.mtime(file)]
           return @configured.last if @configured&.first == key
 
-          (@configured = [key, Config.load(root).default_branch]).last
+          (@configured = [key, named_in(root)]).last
+        end
+
+        private
+
+        # @param root [String] the primary checkout
+        # @return [String, nil]
+        def named_in(root)
+          Config.load(root).default_branch
         rescue OpenLanes::Error
           nil
         end
