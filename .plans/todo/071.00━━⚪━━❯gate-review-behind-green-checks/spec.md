@@ -20,11 +20,7 @@ task-completed-when:
   - "A paired plan with a red back end bounces to the back-end builder, not to whichever builder finished last"
   - "Two red gates, then a green one, then a red one in one run does not hit the cap"
   - "`review.gate: false` publishes and starts reviewers as today"
-how-to-verify:
-  - "RUBYOPT= just ci"
-  - "bundle exec rspec spec/openlanes/engine/dispatcher_pre_review_gate_spec.rb"
 ---
-
 # Gate Review Behind Green Checks
 
 ## What we are trying to achieve
@@ -53,3 +49,8 @@ This was item 2 of plan 060 (archived; see its `landed.md`). It was built on PR 
 
 - Should a red gate count against the plan's attempts, or only against the gate's own cap? Plan 060 counted it as an interrupted round. Research should weigh both and pick.
 - Which builder owns a red suite in a pair when both changed files? Probably both are mailed; research should settle it.
+
+## How to tell it's working?
+
+- RUBYOPT= just ci
+- bundle exec rspec spec/openlanes/engine/dispatcher_pre_review_gate_spec.rb
