@@ -58,6 +58,16 @@ RSpec.describe OpenLanes::CLI::Generate::Plans, :tree do
     expect([unwrapped(err), status]).to match([a_string_including("already has a plan"), 0])
   end
 
+  context "when the tracker has no open issues" do
+    let(:rows) { [] }
+
+    it "says there is nothing to append" do
+      out, err, status = run(source: "github-issues")
+
+      expect([out, unwrapped(err), status]).to match(["", a_string_including("already has a plan"), 0])
+    end
+  end
+
   it "prints only rows with --quiet" do
     _out, err, = run(source: "github-issues", quiet: true)
 
@@ -77,14 +87,67 @@ RSpec.describe OpenLanes::CLI::Generate::Plans, :tree do
     expect([unwrapped(err), status]).to match([a_string_including("Could not read GitHub issues", "gh is not signed in"), 69])
   end
 
-  context "when an issue makes no folder name" do
-    let(:rows) { [{ "number" => 3, "title" => "!!!", "body" => "", "url" => "https://github.com/e/r/issues/3" }] }
+  context "when one issue makes no folder name" do
+    let(:rows) do
+      [{ "number" => 3, "title" => "!!!", "body" => "", "url" => "https://github.com/e/r/issues/3" },
+       { "number" => 4, "title" => "Real work", "body" => "", "url" => "https://github.com/e/r/issues/4" }]
+    end
 
-    it "creates the rest, then exits 65" do
+    it "creates the rest, prints every row, then exits 65" do
       out, err, status = run(source: "github-issues")
 
-      expect([out, status]).to match([a_string_starting_with("failed\t#3"), 65])
-      expect(unwrapped(err)).to include("1 of the plans could not be created")
+      expect([out.lines.map { it.split("\t").first }, status]).to eq([%w[failed created], 65])
+      expect(unwrapped(err)).to include("Appended 1 plan", "1 of 2 issues got no plan")
+    end
+  end
+
+  # Every write failing is not "already has a plan", and not a tracker that
+  # cannot be read: the issues were read, and the plans were refused.
+  context "when every plan is refused" do
+    before { allow(OpenLanes::Lifecycle).to receive(:create_plan).and_raise(Errno::EACCES, plans_root) }
+
+    it "says no plan was made, not that every issue has one" do
+      out, err, status = run(source: "github-issues")
+
+      expect([out, status]).to match([a_string_starting_with("failed\t#7"), 65])
+      expect(unwrapped(err)).not_to include("already has a plan", "Could not read")
+    end
+  end
+
+  it "refuses a --limit that is not above zero" do
+    _out, err, status = run(source: "github-issues", limit: "0")
+
+    expect([unwrapped(err), status]).to match([a_string_including("--limit must be a whole number above zero"), 64])
+  end
+
+  it "refuses a --limit that is not a number" do
+    _out, _err, status = run(source: "github-issues", limit: "abc")
+
+    expect(status).to eq(64)
+  end
+
+  it "refuses --team with a source that has no teams" do
+    _out, err, status = run(source: "github-issues", team: "TAX")
+
+    expect([unwrapped(err), status]).to match([a_string_including("--source github-issues does not take one"), 64])
+  end
+
+  context "with --source linear" do
+    let(:api) { instance_double(OpenLanes::Linear::API) }
+
+    before do
+      OpenLanes::Container.stub("linear", api)
+      allow(api).to receive(:team).with("TAX").and_return({ id: "team-1" })
+      allow(api).to receive(:open_issues).with("team-1", first: 200).and_return(
+        [{ "identifier" => "TAX-41", "title" => "Schedule K-1", "description" => "Partnership income.",
+          "url" => "https://linear.app/acme/issue/TAX-41/schedule-k-1" }]
+      )
+    end
+
+    it "appends a plan for the team's open issue" do
+      out, _err, status = run(source: "linear", team: "tax")
+
+      expect([out, status]).to match([a_string_starting_with("created\tTAX-41\t"), 0])
     end
   end
 end

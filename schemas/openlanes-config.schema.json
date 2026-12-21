@@ -771,7 +771,7 @@
             },
             "limit": {
               "type": "integer",
-              "description": "Read at most this many open issues; past it, the newest are read",
+              "description": "Read at most this many open issues; which ones past it depends on the tracker",
               "default": 200
             },
             "quiet": {

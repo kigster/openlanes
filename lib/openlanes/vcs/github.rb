@@ -65,7 +65,7 @@ module OpenLanes
       ISSUE_FIELDS = %w[number title body url].freeze
 
       # The open issues, oldest first, so plans generated from them keep the
-      # order they were reported in.
+      # order they were reported in. Past +limit+, `gh` keeps the newest.
       #
       # @param limit [Integer] the most issues to read
       # @return [Array<Hash>] `{"number", "title", "body", "url"}`
@@ -85,7 +85,7 @@ module OpenLanes
         raise Error, no_output_message if out.to_s.strip.empty?
 
         JSON.parse(out).sort_by { it["number"].to_i }
-      rescue TTY::Command::ExitError, JSON::ParserError => e
+      rescue TTY::Command::ExitError, JSON::ParserError, SystemCallError => e
         raise Error, "could not list issues via `gh`: #{e.message.lines.first.to_s.strip}"
       end
 

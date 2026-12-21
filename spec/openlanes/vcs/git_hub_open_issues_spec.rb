@@ -37,4 +37,10 @@ RSpec.describe OpenLanes::Vcs::GitHub, "#open_issues" do
 
     it { expect { issues }.to raise_error(OpenLanes::Error, /could not list issues via `gh`/) }
   end
+
+  context "when gh is not installed" do
+    before { allow(command).to receive(:run).and_raise(Errno::ENOENT, "gh") }
+
+    it { expect { issues }.to raise_error(OpenLanes::Error, /could not list issues via `gh`/) }
+  end
 end

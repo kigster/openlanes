@@ -54,8 +54,8 @@ module OpenLanes
       # @return [Array<Hash>] `{id:, name:, url:}`
       def projects(team_id) = query(PROJECTS, teamId: team_id).dig("team", "projects", "nodes").to_a
 
-      # The team's top-level issues that are not done or canceled, oldest
-      # first. Read by `openlanes generate plans --source linear`, the one
+      # The team's top-level issues that are not done or canceled, in the
+      # order Linear sorts by creation date. Read by `openlanes generate plans --source linear`, the one
       # place anything comes back from Linear into `.plans`.
       #
       # @param team_id [String]

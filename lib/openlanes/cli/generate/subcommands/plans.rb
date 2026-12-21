@@ -5,6 +5,11 @@ module OpenLanes
     # `openlanes generate …`
     module Generate
       # `generate plans` — append a plan for every open issue that has none.
+      #
+      # Reading the tracker and writing the plans fail differently, so they
+      # are told apart: a tracker that cannot be read stops the run with 69
+      # before anything is written; a plan that cannot be written is one
+      # failed row, the rest are still made, and the run ends with 65.
       class Plans < Base
         desc "Append a plan for each open GitHub issue or Linear issue that no plan stands for yet"
 
@@ -19,7 +24,7 @@ module OpenLanes
         option :limit,
           type:    :integer,
           default: OpenLanes::Generate::Sources::LIMIT,
-          desc:    "Read at most this many open issues; past it, the newest are read"
+          desc:    "Read at most this many open issues; which ones past it depends on the tracker"
         dry_run_option "Create nothing; list the plans that would be appended"
 
         example [
@@ -33,11 +38,13 @@ module OpenLanes
         def call(**options)
           tree = tree_for(options)
           source = build_source(options)
-          results = read(tree, source, options)
+          issues = read(source)
+          results = OpenLanes::Generate.plans(tree:, dry_run: dry_run?(options)).call(issues)
 
           results.each { puts it.to_row }
           report(results, source, options) unless quiet?(options)
-          refuse("#{failures(results)} of the plans could not be created; see above.", 65) if failures(results).positive?
+          failed = results.count { it.outcome == :failed }
+          refuse("#{failed} of #{results.size} issues got no plan; see the rows marked failed.", 65) if failed.positive?
         end
 
         private
@@ -45,17 +52,27 @@ module OpenLanes
         # @param options [Hash]
         # @return [#issues, #label]
         def build_source(options)
-          OpenLanes::Generate.source(options.fetch(:source), team: options[:team], limit: Integer(options[:limit]))
+          name = options.fetch(:source)
+          refuse("--team names a Linear team; --source #{name} does not take one.", 64) if options[:team] && name != "linear"
+
+          OpenLanes::Generate.source(name, team: options[:team], limit: limit(options))
         rescue OpenLanes::Error => e
           refuse(e.message, 64)
         end
 
-        # @param tree [OpenLanes::Plans::Tree]
-        # @param source [#issues, #label]
         # @param options [Hash]
-        # @return [Array<OpenLanes::Generate::Generator::Result>]
-        def read(tree, source, options)
-          OpenLanes::Generate.plans(tree:, source:, dry_run: dry_run?(options)).call
+        # @return [Integer]
+        def limit(options)
+          value = Integer(options.fetch(:limit, OpenLanes::Generate::Sources::LIMIT), exception: false)
+          return value if value&.positive?
+
+          refuse("--limit must be a whole number above zero, not #{options[:limit].inspect}.", 64)
+        end
+
+        # @param source [#issues, #label]
+        # @return [Array<OpenLanes::Generate::OpenIssue>]
+        def read(source)
+          source.issues
         rescue OpenLanes::Error => e
           refuse("Could not read #{source.label}:\n#{e.message}", 69)
         end
@@ -66,14 +83,25 @@ module OpenLanes
         # @return [void]
         def report(results, source, options)
           results.each { say(line(it)) }
-          fresh = results.count { %i[created pending].include?(it.outcome) }
-          if fresh.zero?
-            success("Every open issue in #{source.label} already has a plan.")
-          elsif dry_run?(options)
+          summarize(results.map(&:outcome).tally, source, options)
+        end
+
+        # A run where nothing was made and something failed gets no summary
+        # line: the failure the command exits with is the summary.
+        #
+        # @param counts [Hash{Symbol => Integer}] results by outcome
+        # @param source [#label]
+        # @param options [Hash]
+        # @return [void]
+        def summarize(counts, source, options)
+          fresh = counts.fetch(:created, 0) + counts.fetch(:pending, 0)
+          if dry_run?(options)
             dry_run_footer(fresh, "plan#{"s" unless fresh == 1}")
-          else
+          elsif fresh.positive?
             success("Appended #{fresh} plan#{"s" unless fresh == 1} from #{source.label}.\n" \
                     "Next: read each spec.md, then hand off to #{OpenLanes::Agents::Names::RESEARCHER}.")
+          elsif counts.empty? || counts.keys == [:known]
+            success("Every open issue in #{source.label} already has a plan.")
           end
         end
 
@@ -87,10 +115,6 @@ module OpenLanes
           else "#{result.issue}: #{paint(result.detail.to_s, :red)}"
           end
         end
-
-        # @param results [Array<OpenLanes::Generate::Generator::Result>]
-        # @return [Integer]
-        def failures(results) = results.count { it.outcome == :failed }
       end
     end
   end
