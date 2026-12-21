@@ -39,6 +39,7 @@ classDiagram
   class OpenLanes__CLI__EngineCommand["EngineCommand"]
   class OpenLanes__CLI__Eval["Eval"]
   class OpenLanes__CLI__Events__Report["Events::Report"]
+  class OpenLanes__CLI__Generate__Plans["Generate::Plans"]
   class OpenLanes__CLI__Index["Index"]
   class OpenLanes__CLI__Init["Init"]
   class OpenLanes__CLI__Linear__Import["Linear::Import"]
@@ -118,6 +119,10 @@ classDiagram
   class OpenLanes__Events__LessonUsage["OpenLanes::Events::LessonUsage"]
   class OpenLanes__Execution["OpenLanes::Execution"]
   <<module>> OpenLanes__Execution
+  class OpenLanes__Generate["OpenLanes::Generate"]
+  <<module>> OpenLanes__Generate
+  class OpenLanes__Generate__Sources["OpenLanes::Generate::Sources"]
+  <<module>> OpenLanes__Generate__Sources
   class OpenLanes__Lifecycle["OpenLanes::Lifecycle"]
   <<module>> OpenLanes__Lifecycle
   class OpenLanes__Lifecycle__ReasonInterview["OpenLanes::Lifecycle::ReasonInterview"]
@@ -279,6 +284,11 @@ classDiagram
   OpenLanes__CLI__Events__Report ..> OpenLanes__Events : uses
   OpenLanes__CLI__Events__Report ..> OpenLanes__Presentation__EventsReport : uses
   OpenLanes__CLI__Events__Report ..> OpenLanes__Project : uses
+  OpenLanes__CLI__Generate__Plans ..> OpenLanes__Agents__Names : uses
+  OpenLanes__CLI__Generate__Plans --|> OpenLanes__CLI__Base : inherits
+  OpenLanes__CLI__Generate__Plans ..> OpenLanes__Error : uses
+  OpenLanes__CLI__Generate__Plans ..> OpenLanes__Generate : uses
+  OpenLanes__CLI__Generate__Plans ..> OpenLanes__Generate__Sources : uses
   OpenLanes__CLI__Index --|> OpenLanes__CLI__Base : inherits
   OpenLanes__CLI__Index ..> OpenLanes__Plans : uses
   OpenLanes__CLI__Init ..> OpenLanes : uses

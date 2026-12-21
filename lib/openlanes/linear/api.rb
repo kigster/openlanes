@@ -54,6 +54,17 @@ module OpenLanes
       # @return [Array<Hash>] `{id:, name:, url:}`
       def projects(team_id) = query(PROJECTS, teamId: team_id).dig("team", "projects", "nodes").to_a
 
+      # The team's top-level issues that are not done or canceled, oldest
+      # first. Read by `openlanes generate plans --source linear`, the one
+      # place anything comes back from Linear into `.plans`.
+      #
+      # @param team_id [String]
+      # @param first [Integer] the most issues to read
+      # @return [Array<Hash>] `{"identifier", "title", "description", "url"}`
+      def open_issues(team_id, first: 200)
+        query(OPEN_ISSUES, teamId: team_id, first:).dig("team", "issues", "nodes").to_a
+      end
+
       # @param input [Hash] `{name:, teamIds:, content:, icon:}`
       # @return [Hash] `{id:, name:, url:}`
       def create_project(input) = unwrap(query(PROJECT_CREATE, input:), "projectCreate", "project")
@@ -179,6 +190,23 @@ module OpenLanes
           team(id: $teamId) {
             projects(first: 250) {
               nodes { id name url description content status { name type } }
+            }
+          }
+        }
+      GRAPHQL
+
+      OPEN_ISSUES = <<~GRAPHQL
+        query OpenIssues($teamId: String!, $first: Int!) {
+          team(id: $teamId) {
+            issues(
+              first: $first,
+              orderBy: createdAt,
+              filter: {
+                parent: { null: true },
+                state: { type: { nin: ["completed", "canceled"] } }
+              }
+            ) {
+              nodes { identifier title description url }
             }
           }
         }

@@ -61,6 +61,34 @@ module OpenLanes
         raise Error, "could not list pull requests via `gh`: #{e.message.lines.first.to_s.strip}"
       end
 
+      # Fields asked of `gh issue list`.
+      ISSUE_FIELDS = %w[number title body url].freeze
+
+      # The open issues, oldest first, so plans generated from them keep the
+      # order they were reported in.
+      #
+      # @param limit [Integer] the most issues to read
+      # @return [Array<Hash>] `{"number", "title", "body", "url"}`
+      # @raise [OpenLanes::Error] when `gh` fails or prints nothing
+      def open_issues(limit: @limit)
+        out = UI.spinning("Fetching open issues from GitHub") {
+          @command.run("gh",
+            "issue",
+            "list",
+            "--state",
+            "open",
+            "--limit",
+            limit.to_s,
+            "--json",
+            ISSUE_FIELDS.join(",")).out
+        }
+        raise Error, no_output_message if out.to_s.strip.empty?
+
+        JSON.parse(out).sort_by { it["number"].to_i }
+      rescue TTY::Command::ExitError, JSON::ParserError => e
+        raise Error, "could not list issues via `gh`: #{e.message.lines.first.to_s.strip}"
+      end
+
       # One pull request, normalised: the shape {#pulls} returns, shared by
       # {PullSnapshot} so a row reads the same whichever API it came from.
       #
