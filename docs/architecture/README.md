@@ -151,7 +151,7 @@ classDiagram
   OpenLanes__Generate ..> OpenLanes__Container : 2
   OpenLanes__Generate ..> OpenLanes__Lifecycle : 1
   OpenLanes__Generate ..> OpenLanes__Linear : 2
-  OpenLanes__Generate ..> OpenLanes__UI : 1
+  OpenLanes__Generate ..> OpenLanes__UI : 2
   OpenLanes__Lifecycle ..> OpenLanes : 23
   OpenLanes__Lifecycle ..> OpenLanes__Adapters : 1
   OpenLanes__Lifecycle ..> OpenLanes__Agents : 5

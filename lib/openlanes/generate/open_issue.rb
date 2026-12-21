@@ -29,8 +29,9 @@ module OpenLanes
           "\"#{title.strip}\": #{url}\n"
       end
 
-      # `create` asks for two to five words; an issue title is a sentence,
-      # and a folder named after all of it runs past ninety characters.
+      # An issue title is often a whole sentence, and a folder named after
+      # all of it runs past ninety characters; a few words name it well
+      # enough, and the seed keeps the rest.
       #
       # @return [String]
       def folder_title = title.split.first(self.class::FOLDER_WORDS).join(" ")

@@ -30,9 +30,8 @@ module OpenLanes
     def self.source(name, team: nil, limit: Sources::LIMIT) = Sources.build(name, team:, limit:)
 
     # @param tree [OpenLanes::Plans::Tree]
-    # @param source [#issues]
     # @param dry_run [Boolean] decide everything, write nothing
-    # @return [OpenLanes::Generate::Generator]
-    def self.plans(tree:, source:, dry_run: false) = Generator.new(tree:, source:, dry_run:)
+    # @return [OpenLanes::Generate::Generator] call it with the source's issues
+    def self.plans(tree:, dry_run: false) = Generator.new(tree:, dry_run:)
   end
 end

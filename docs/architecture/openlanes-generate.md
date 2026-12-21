@@ -31,6 +31,7 @@ classDiagram
   OpenLanes__Generate__Generator ..> OpenLanes__Lifecycle : uses
   OpenLanes__Generate__Known ..> OpenLanes__Frontmatter : uses
   OpenLanes__Generate__Known ..> OpenLanes__Linear__Issues : uses
+  OpenLanes__Generate__Known ..> OpenLanes__UI : uses
   OpenLanes__Generate__Sources ..> OpenLanes__Error : uses
   OpenLanes__Generate__Sources__GitHubIssues ..> OpenLanes__Container : uses
   OpenLanes__Generate__Sources__GitHubIssues ..> OpenLanes__Generate__OpenIssue : uses
