@@ -14,6 +14,7 @@ require_relative "cli/init/init"
 require_relative "cli/list_plans/list_plans"
 require_relative "cli/resync/subcommands/dirs"
 require_relative "cli/resync/subcommands/prs"
+require_relative "cli/generate/subcommands/plans"
 require_relative "cli/linear/linear"
 require_relative "cli/linear/subcommands/projects"
 require_relative "cli/linear/subcommands/import"
@@ -112,6 +113,7 @@ module OpenLanes
         "plans",
         "index",
         "resync",
+        "generate",
         "unblock",
         "review",
         "worktree",
@@ -169,6 +171,10 @@ module OpenLanes
     # how people ask for this out loud, and a near miss that prints usage is a
     # worse answer than the thing they wanted.
     register "describe", Agents::Describe
+
+    register "generate" do |prefix|
+      prefix.register "plans", Generate::Plans
+    end
 
     register "resync" do |prefix|
       prefix.register "dirs", Resync::Dirs

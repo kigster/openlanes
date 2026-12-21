@@ -750,6 +750,55 @@
             }
           }
         },
+        "generate plans": {
+          "type": "object",
+          "description": "Append a plan for each open GitHub issue or Linear issue that no plan stands for yet",
+          "default": {},
+          "additionalProperties": false,
+          "properties": {
+            "dir": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "description": "The .plans directory",
+              "default": ".plans"
+            },
+            "dry_run": {
+              "type": "boolean",
+              "description": "Create nothing; list the plans that would be appended",
+              "default": false
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Read at most this many open issues; past it, the newest are read",
+              "default": 200
+            },
+            "quiet": {
+              "type": "boolean",
+              "description": "Suppress progress output on STDERR",
+              "default": false
+            },
+            "source": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "enum": [
+                "github-issues",
+                "linear"
+              ],
+              "description": "Where the issues come from"
+            },
+            "team": {
+              "type": [
+                "string",
+                "number"
+              ],
+              "description": "With --source linear: the team key that prefixes its issues, e.g. TAX"
+            }
+          }
+        },
         "index": {
           "type": "object",
           "description": "Create or update .plans/INDEX.md — a global index of every plan.",
