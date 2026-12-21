@@ -353,6 +353,7 @@ An agent that stops without signing (crashed, timed out, killed) is signed `Inte
 
 - **`resync dirs`** renames folders whose emoji their contents contradict. For example, a ⚪ with a `plan.md` becomes ⭐. Safe to run repeatedly.
 - **`resync prs`** adds the `[NNN.MM]` prefix to pull request titles, working from the branch name first and the diff second. It reports anything ambiguous and never guesses. By default it adopts an orphan pull request as a retroactive plan; `--no-adopt` flags it instead. Needs `gh`.
+- **`generate plans --source github-issues`** appends a plan for each open issue in this repository that no plan stands for yet, numbered after the plans already here. `--source linear --team TAX` reads the team's open top-level issues instead. Each spec.md opens with the issue's text and records it as `issue:` in its frontmatter, so a second run adds only new issues; an issue a plan already sent to Linear through `linear import` counts as known. Nothing is drafted by an agent. `-n` previews. Needs `gh`, or `LINEAR_API_KEY`.
 - **`linear import TEAM -p PROJECT`** creates one Linear issue per plan and one child issue per work unit. It only goes one way: nothing edited in Linear comes back. `--format json` emits the arguments the Linear MCP tools take. `--update-unchanged` includes plans that have not changed since the last import. `linear projects TEAM` lists a team's projects and which plans they cover.
 
 ## From Claude Code

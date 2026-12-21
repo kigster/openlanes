@@ -366,6 +366,7 @@ Run `openlanes <command> --help` for flags and examples. Anything that writes to
 | `worktree`                                    | create and seed a worktree for one plan                      |
 | `plans abandon` / `discard` / `trash`          | take plans out of the active list, with a reason, and rewire their dependents |
 | `resync dirs` / `resync prs`                  | fix folder names; add `[NNN.MM]` prefixes to pull request titles |
+| `generate plans --source github-issues\|linear` | append a plan for each open issue that has none; `-n` to preview |
 | `agents list` / `agents describe`, `describe` | the agent roster; one agent's definition                     |
 | `mail send` / `mail read`                     | messages between agents on one plan                          |
 | `state sign` / `state show`                   | an agent's signature in `state.json`; print it               |
