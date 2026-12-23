@@ -200,8 +200,10 @@ module OpenLanes
         Plans::PullRequests.upsert(File.join(subject.feature.path, Plans::PullRequests::FILENAME), rows)
       end
 
-      # Move to +to+, through 👀 when the plan is still at 🟢: a person who
-      # ruled on GitHub before staff-reviewer did has reviewed it all the same.
+      # Move to +to+, through 👀 when the plan is still at 🟢 and the
+      # destination is not itself reachable from 🟢: a person who ruled on
+      # GitHub before staff-reviewer did has reviewed it all the same. A merge
+      # from 🟡 or 🔴 goes straight to ✅.
       #
       # @return [Plans::Subject, nil] the plan after the move, nil when the
       #   machine refused it

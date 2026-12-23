@@ -4,10 +4,9 @@ module OpenLanes
   module Engine
     module Steps
       # The pull requests a person may merge, close or reject, in every merge
-      # mode (M4, #171). The `gh` call runs on a thread
-      # of its own, so a slow GitHub never stretches the tick; its outcomes
-      # are applied on the first tick after it returns, where every other
-      # rename happens.
+      # mode (M4, #171). The `gh` call runs on a thread of its own, so a slow
+      # GitHub never stretches later ticks; the first poll is joined before
+      # anyone is assigned, so a merged plan is settled, not dispatched.
       class Watch
         # @param context [Context]
         # @param watch [PrWatch]
@@ -20,6 +19,7 @@ module OpenLanes
           @state = state
           @thread = nil
           @waiting_on = {}
+          @primed = false
         end
 
         # @return [Hash{String => Array}] each plan's pull requests still open
@@ -27,6 +27,22 @@ module OpenLanes
 
         # @return [Thread, nil] the poll under way, once it has ended
         def join = @thread&.join
+
+        # Wait for the first poll and apply it. Later polls stay off the tick
+        # thread so a slow GitHub never stretches every loop; the first one
+        # is a gate, so a merged plan is settled before anyone is assigned.
+        #
+        # @return [void]
+        def await_first
+          return if @primed
+
+          @primed = true
+          @thread&.join
+          return unless @thread && !@thread.alive?
+
+          settle(@thread.value)
+          @thread = nil
+        end
 
         # @return [void]
         def call
@@ -88,10 +104,25 @@ module OpenLanes
           return if outcome.kind == :waiting || @context.busy.call.include?(outcome.plan) || recorded?(outcome)
 
           applied = effects.apply(outcome) or return
+          retire_worktree(outcome, applied)
           @context.reopen.call(applied.plan) if applied.to
           @finishes.keep(applied.plan)
           say(applied)
           @context.wake.call
+        end
+
+        # A 🏁 merge retires through {Merging#retire_merged}; a merge the
+        # watch noticed must do the same, or the checkout sits on disk after
+        # the pull request is gone (#304).
+        #
+        # @param outcome [PrWatch::Outcome]
+        # @param applied [PrOutcomes::Applied]
+        # @return [void]
+        def retire_worktree(outcome, applied)
+          return unless outcome.kind == :merged
+
+          subject = Plans::Tree.new(dir: @context.runner.tree.dir).everything.find(applied.plan) or return
+          @context.runner.merging&.retire_merged(subject, outcome.pr)
         end
 
         # Whether the folder already records this merge or close. {Merging}

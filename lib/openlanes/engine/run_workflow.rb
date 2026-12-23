@@ -723,13 +723,15 @@ module OpenLanes
       # What the runner is told about idling past its fixed points: nothing,
       # since `run` always ends at its first (C4). {StartWorkflow} stays.
       #
-      # A run that ends cannot wait for a person's merge (M4), so it names
-      # the pull requests it leaves unwatched instead.
+      # A run still watches once at the start, so a plan whose pull requests
+      # are already merged is settled before anyone is assigned (#304). It
+      # names the pull requests still open at the end, which a staying run
+      # would keep watching.
       #
       # @param _web [OpenLanes::Web::Launcher, nil]
       # @param _live [OpenLanes::Live::Session, nil]
-      # @return [Hash] `stay:`, `rescan:` and `watch:` for {Runner}, or nothing
-      def staying(_web, _live = nil) = {}
+      # @return [Hash] `stay:`, `rescan:` and `watch:` for {Runner}
+      def staying(_web, _live = nil) = { watch: watch }
 
       # The startup box's closing line about how the engine ends, when it
       # does not end by itself; nil for a run, which does.
@@ -737,14 +739,14 @@ module OpenLanes
       # @return [String, nil]
       def stays_note = nil
 
-      # The pull request watch a staying run carries, whoever merges (#171).
+      # The pull request watch every run carries, whoever merges (#171).
       # Under `merge.by: auto` the engine merges only at 🏁, so a person who
       # merged or closed a pull request at 🟢, 👀, 🧪, 🔴 or 🟡 went unnoticed:
       # the row stayed `Open`, staff-reviewer kept reviewing a merged pull
       # request, and a 👀 plan left for a person never moved. A
       # `review-rejected` label is acted on in every mode too: `merge.by` says
-      # who merges, not whose review counts. Kept apart from {#staying} so
-      # {StartWorkflow}, which overrides that, cannot leave it behind.
+      # who merges, not whose review counts. Kept as its own method so
+      # {StartWorkflow}, which overrides {#staying}, cannot leave it behind.
       #
       # One snapshot of the open pull requests per {Steps::POLL}, shared by
       # every reader in the run (plan 061, B3).

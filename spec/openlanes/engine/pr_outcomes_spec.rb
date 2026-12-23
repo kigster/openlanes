@@ -95,6 +95,27 @@ RSpec.describe OpenLanes::Engine::PrOutcomes, :tree do
         expect(plan("003.00").pull_requests.map(&:state)).to eq(["Merged 🟣", "Open 🟡"])
       end
     end
+
+    it "moves a 🔴 plan whose last pull request merged to ✅" do
+      plans { |t| t.plan "003.00", :rejected, "fixes", files:, prs: [t.open(13, "c")] }
+      applied = effects.apply(outcome("003.00", 13, :merged))
+
+      aggregate_failures do
+        expect(applied).to have_attributes(to: :approved)
+        expect(plan("003.00").status.key).to eq(:approved)
+        expect(plan("003.00").pull_requests.map(&:state)).to eq(["Merged 🟣"])
+      end
+    end
+
+    it "moves a 🟡 plan whose last pull request merged to ✅" do
+      plans { |t| t.plan "003.00", :building, "building", files:, prs: [t.open(13, "c")] }
+      applied = effects.apply(outcome("003.00", 13, :merged))
+
+      aggregate_failures do
+        expect(applied).to have_attributes(to: :approved)
+        expect(plan("003.00").status.key).to eq(:approved)
+      end
+    end
   end
 
   describe "a pull request closed unmerged" do

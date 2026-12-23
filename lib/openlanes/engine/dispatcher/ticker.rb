@@ -42,6 +42,7 @@ module OpenLanes
           @poll.ask_for_time
           @poll.drain_mail
           @watching&.call
+          @watching&.await_first
           @rulings.arbitrate
           @rulings.settle_verifications
           @rename.settle_held_reviews

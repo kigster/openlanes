@@ -75,6 +75,15 @@ RSpec.describe OpenLanes::Plans::StateMachine do
       end
     end
 
+    it "lets a person who merged on GitHub approve from 🔴 or 🟡" do
+      aggregate_failures do
+        expect(described_class.edge?(:rejected, :approved)).to be(true)
+        expect(described_class.edge?(:building, :approved)).to be(true)
+        expect(described_class.edge?(:building_ui, :approved)).to be(true)
+        expect(described_class.edge?(:ready_for_review, :approved)).to be(true)
+      end
+    end
+
     it "keeps 🧪 Verifying in the family resync never moves a folder out of" do
       expect(described_class.family_of(:in_review)).to include(:verifying)
     end

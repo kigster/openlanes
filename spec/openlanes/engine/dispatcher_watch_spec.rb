@@ -41,27 +41,22 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
     allow(OpenLanes::Execution::Control).to receive(:quit?).and_return(false)
   end
 
-  # Ticks until the poll's thread has returned and its outcomes are applied.
-  def tick_until_settled
+  it "asks GitHub on the first tick" do
     dispatcher.tick
-    dispatcher.instance_variable_get(:@watching)&.join
-    dispatcher.tick
+
+    expect(github).to have_received(:pulls).once
   end
 
-  it "asks GitHub nothing before 15 s have passed" do
+  it "does not ask again until the interval has passed" do
     dispatcher.tick
     clock[0] = 114.0
     dispatcher.tick
 
-    expect(github).not_to have_received(:pulls)
+    expect(github).to have_received(:pulls).once
   end
 
-  context "when 15 s have passed" do
-    before do
-      dispatcher.tick
-      clock[0] = 115.0
-      tick_until_settled
-    end
+  context "when the first poll has been applied" do
+    before { dispatcher.tick }
 
     it "moves a rejected plan to 🔴 and leaves the comments for backend-coder and frontend-coder" do
       mail = OpenLanes::Plans::Mailbox.new(dir: tree.reload.find("001.00").feature.path).messages
@@ -107,8 +102,6 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
   it "carries on when GitHub cannot be read, and tries again next interval" do
     allow(github).to receive(:pulls).and_raise(OpenLanes::Error, "gh: HTTP 502")
     dispatcher.tick
-    clock[0] = 115.0
-    tick_until_settled
 
     aggregate_failures do
       expect(status_of("001.00")).to eq(:in_review)
@@ -118,16 +111,14 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
 
   it "carries on when the poll dies of an error that is not an OpenLanes::Error" do
     allow(github).to receive(:pulls).and_raise(JSON::ParserError, "unexpected token")
-    dispatcher.tick
-    clock[0] = 115.0
 
     aggregate_failures do
-      expect { tick_until_settled }.not_to raise_error
+      expect { dispatcher.tick }.not_to raise_error
       expect(status_of("001.00")).to eq(:in_review)
     end
   end
 
-  it "never watches without a watch, as under plain openlanes run" do
+  it "never watches when no watch is given" do
     plain = described_class.new(runner:, state:, sleeper: ->(_) {}, stay: false)
     plain.tick
     clock[0] = 1000.0
@@ -136,6 +127,37 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
     aggregate_failures do
       expect(github).not_to have_received(:pulls)
       expect(plain.board.waiting_on).to eq({})
+    end
+  end
+
+  # stay=false used to grant a round and dispatch before any poll (#304).
+  describe "a 🔴 plan whose pull request is already merged" do
+    let(:started) { [] }
+    let(:rows) do
+      super() + [{ number: 21, open: false, state: "Merged 🟣", labels: [] }]
+    end
+    let(:runner) do
+      OpenLanes::Engine::Runner.new(tree:,
+        executor: ->(*) { started << true; raise "no agent should start" },
+        agents:   OpenLanes::Agents::Registry.new.only("backend-coder"),
+        plans:    [OpenLanes::Plans::Ordinal.parse("006.00")],
+        state:,
+        sleeper:  ->(_) {},
+        stay:     false)
+    end
+    let(:dispatcher) do
+      described_class.new(runner:, state:, sleeper: ->(_) {}, stay: false, watch:)
+    end
+
+    before { plans { |t| t.plan "006.00", :rejected, "split-plan-state", files:, prs: [t.open(21, "x")] } }
+
+    it "settles it on the first tick and starts nobody" do
+      dispatcher.tick
+
+      aggregate_failures do
+        expect(status_of("006.00")).to eq(:approved)
+        expect(started).to be_empty
+      end
     end
   end
 end

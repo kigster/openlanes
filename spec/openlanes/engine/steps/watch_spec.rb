@@ -12,7 +12,16 @@ RSpec.describe OpenLanes::Engine::Steps::Watch, :tree do
   let(:merged) { OpenLanes::Engine::PrWatch::Outcome.new(plan: "033.00", pr: 1, kind: :merged) }
   let(:outcomes) { [waiting, merged] }
   let(:agents) { instance_double(OpenLanes::Agents::Registry, dir: "agents") }
-  let(:runner) { instance_double(OpenLanes::Engine::Runner, in_scope: [], removed_in_scope: [], tree: OpenLanes::Plans::Tree.new(dir: plans_root), agents:, events: nil) }
+  let(:merging) { instance_double(OpenLanes::Engine::Merging, retire_merged: nil) }
+  let(:runner) do
+    instance_double(OpenLanes::Engine::Runner,
+      in_scope:         [],
+      removed_in_scope: [],
+      tree:             OpenLanes::Plans::Tree.new(dir: plans_root),
+      agents:,
+      events:           nil,
+      merging:)
+  end
   let(:busy) { [] }
   let(:woken) { [] }
   let(:reopened) { [] }
@@ -42,6 +51,37 @@ RSpec.describe OpenLanes::Engine::Steps::Watch, :tree do
       expect(OpenLanes::UI).to have_received(:log).with("033.00: merged → #{OpenLanes::Plans::STATUS_BY_KEY.fetch(:approved)}")
       expect([reopened, woken]).to eq([["033.00"], [true]])
     end
+  end
+
+  it "applies the first poll before await_first returns, so dispatch sees it" do
+    step.call
+    step.await_first
+
+    expect(effects).to have_received(:apply).with(merged).once
+  end
+
+  it "retires the worktree when a merge is noticed, as a 🏁 merge does" do
+    settle
+
+    expect(merging).to have_received(:retire_merged)
+      .with(an_object_having_attributes(feature: an_object_having_attributes(ordinal: OpenLanes::Plans::Ordinal.parse("033.00"))), 1)
+  end
+
+  it "does not retire the worktree when the run has no merger" do
+    allow(runner).to receive(:merging).and_return(nil)
+    settle
+
+    expect(effects).to have_received(:apply).with(merged)
+  end
+
+  it "does not retire the worktree for a close" do
+    allow(effects).to receive(:apply)
+      .and_return(OpenLanes::Engine::PrOutcomes::Applied.new(plan: "033.00", pr: 1, to: :discarded, note: "closed"))
+    allow(watch).to receive(:poll)
+      .and_return([OpenLanes::Engine::PrWatch::Outcome.new(plan: "033.00", pr: 1, kind: :closed)])
+    settle
+
+    expect(merging).not_to have_received(:retire_merged)
   end
 
   it "remembers the pull requests still waiting, for the board and the state file" do

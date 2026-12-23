@@ -28,11 +28,13 @@ RSpec.describe OpenLanes::Engine::PrWatch, :tree do
 
   def kinds = watch.poll(subjects).to_h { |o| [o.pr, o.kind] }
 
-  it "is not due before the interval has passed, and is once it has" do
-    times = [100.0, 114.9, 115.0]
+  it "is due at once, then not again until the interval has passed" do
+    times = [100.0, 100.0, 114.9, 115.0]
     paced = described_class.new(github:, clock: -> { times.first })
 
     aggregate_failures do
+      expect(paced.due?).to be(true)
+      times.shift
       expect(paced.due?).to be(false)
       times.shift
       expect(paced.due?).to be(false)

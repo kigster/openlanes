@@ -224,9 +224,12 @@ module OpenLanes
         # `in_review` stays a source: a person who merges on GitHub while
         # staff-reviewer is still reading has approved it all the same (M4). So do
         # 🧪 and 🏁, for a merge before the engine or deploy-assessor has ruled,
-        # and for the `merge-manually` pull request a person merges (P3).
+        # and for the `merge-manually` pull request a person merges (P3). 🟡 🎨
+        # 🟢 and 🔴 too: a merge while the builders still hold it, or while
+        # they are fixing a rejection, is the same approval (#304).
         event :approve, guard: :justified? do
-          transitions from: %i[in_review verifying completed retroactive], to: :approved
+          transitions from: %i[building building_ui ready_for_review in_review verifying completed rejected retroactive],
+            to: :approved
         end
 
         # From 🧪 as well as 👀: a verification that fails sends the plan back
