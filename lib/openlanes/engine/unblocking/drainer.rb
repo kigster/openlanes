@@ -27,6 +27,10 @@ module OpenLanes
         # @return [Hash{String => String}] see {Settler#failures}
         def failures = @settler.failures
 
+        # @param ordinal [String]
+        # @return [void]
+        def forget(ordinal) = @settler.forget(ordinal)
+
         # @return [void]
         def call
           @drains.reject { it.thread.alive? }.each { settle(it) }

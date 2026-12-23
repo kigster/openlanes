@@ -47,6 +47,14 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Assign::IdleReason, :tree do
   it "names a failed unblock with its reason" do
     allow(desk).to receive(:waiting).and_return(["002.00"])
     desk.unblocking = drainer({ "002.00" => "boom" })
-    expect(reason.call([plan])).to include("unblock failed on 002.00 (boom)")
+    expect(reason.call([plan])).to include("unblock failed on 002.00 (boom); edit blocked.md to try again")
+  end
+
+  # Issue 301: a drain that retired blocked.md and then came back not-ok
+  # left the plan no longer "waiting", so the idle line swallowed the
+  # failure as "nothing to do".
+  it "names a failed unblock even after the plan has left the blocked states" do
+    desk.unblocking = drainer({ "002.00" => "HEAD moved" })
+    expect(reason.call([plan])).to eq("idle: unblock failed on 002.00 (HEAD moved)")
   end
 end

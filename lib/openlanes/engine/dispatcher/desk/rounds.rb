@@ -66,6 +66,20 @@ module OpenLanes
             @registers.finished_plans.delete(ordinal)
           end
 
+          # A block is a question, not the agent running out of turns. Every
+          # route that leaves ⭕/🛑/💣 hands the round back, not only an ok
+          # in-engine drain (issue 301).
+          #
+          # @param ordinal [#to_s]
+          # @return [void]
+          def forget_blocked(ordinal)
+            ordinal = ordinal.to_s
+            synchronize do
+              history.each { |(plan, _), entries| entries.reject! { it[:status] == "Blocked" } if plan == ordinal }
+            end
+            @registers.finished_plans.delete(ordinal)
+          end
+
           private
 
           def history = @registers.history

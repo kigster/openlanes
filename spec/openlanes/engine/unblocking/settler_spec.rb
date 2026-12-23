@@ -37,13 +37,26 @@ RSpec.describe OpenLanes::Engine::Unblocking::Settler do
   end
 
   it "remembers why a drain failed, until the next answer set is tried" do
-    allow(outcome).to receive(:ok).and_return(false)
+    allow(outcome).to receive_messages(ok: false, cleared?: false)
     settler.call(drain)
     failed = settler.failures.dup
     settler.forget("002.00")
 
     aggregate_failures do
-      expect([failed, settler.failures]).to eq([{ "002.00" => "folded" }, {}])
+      expect([failed, settler.failures, forgotten]).to eq([{ "002.00" => "folded" }, {}, []])
+      expect(OpenLanes::UI).to have_received(:log).with("unblock failed: folded", level: :warn, plan: "002.00")
+    end
+  end
+
+  # Issue 301: the broker retired the file and then came back not-ok.
+  # Without handing the rounds back, the asker sat idle and the failure
+  # vanished because the plan was no longer "waiting".
+  it "still gives the agents their rounds back when a failed drain retired blocked.md" do
+    allow(outcome).to receive(:ok).and_return(false)
+    settler.call(drain)
+
+    aggregate_failures do
+      expect([forgotten, reopened, woken, settler.failures]).to eq([["002.00"], ["002.00"], [true], { "002.00" => "folded" }])
       expect(OpenLanes::UI).to have_received(:log).with("unblock failed: folded", level: :warn, plan: "002.00")
     end
   end

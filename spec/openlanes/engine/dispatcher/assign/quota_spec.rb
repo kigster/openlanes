@@ -16,6 +16,11 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Assign::Quota, :tree do
     expect(quota.eligible?(coder, plan)).to be(false)
   end
 
+  it "refuses an agent whose last round on the state was Blocked" do
+    desk.remember("001.00", coder.name, plan.status.key, "Blocked", 1)
+    expect(quota.eligible?(coder, plan)).to be(false)
+  end
+
   # C13: an agent on another plan is waiting out a rate limit on this
   # agent's CLI, so nobody new starts on it until the wait ends.
   it "refuses an agent whose adapter is paused for a rate limit, spending no round" do

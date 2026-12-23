@@ -17,6 +17,7 @@ module OpenLanes
             @upkeep = upkeep
             @gate = gate
             @refusals = Refusals.new(desk)
+            @forgiver = Unblocking::Forgiver.new(desk)
           end
 
           # Honours a `next:` an agent wrote over definition order.
@@ -24,6 +25,10 @@ module OpenLanes
           # @return [Array(OpenLanes::Agents::Agent, OpenLanes::Plans::Subject), nil]
           def next_dispatchable
             @upkeep.reconcile
+            # Names are honest now: a folder that left ⭕/🛑/💣 by any route
+            # (not only an ok in-engine drain) gets its Blocked round back
+            # before anyone is offered (issue 301).
+            @forgiver.call
             # A 💣 stops new work, not work under way; with Redis lost (W32)
             # nobody new starts, since no claim could be checked.
             return nil if runner.halted? || Execution::Control.paused? || @gate.awaited?

@@ -173,6 +173,7 @@ classDiagram
   <<module>> OpenLanes__Engine__Unblocking
   class OpenLanes__Engine__Unblocking__Drain["Unblocking::Drain"]
   class OpenLanes__Engine__Unblocking__Drainer["Unblocking::Drainer"]
+  class OpenLanes__Engine__Unblocking__Forgiver["Unblocking::Forgiver"]
   class OpenLanes__Engine__Unblocking__Reopener["Unblocking::Reopener"]
   class OpenLanes__Engine__Unblocking__Settler["Unblocking::Settler"]
   class OpenLanes__Engine__Upkeep["Upkeep"]
@@ -385,6 +386,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Assign__Candidates ..> OpenLanes__Agents__Routing : uses
   OpenLanes__Engine__Dispatcher__Assign__Candidates ..> OpenLanes__Engine__Dispatcher__Assign__Refusals : uses
   OpenLanes__Engine__Dispatcher__Assign__Candidates --|> OpenLanes__Engine__Dispatcher__Step : inherits
+  OpenLanes__Engine__Dispatcher__Assign__Candidates ..> OpenLanes__Engine__Unblocking__Forgiver : uses
   OpenLanes__Engine__Dispatcher__Assign__Candidates ..> OpenLanes__Execution__Control : uses
   OpenLanes__Engine__Dispatcher__Assign__Candidates ..> OpenLanes__Plans__StateMachine : uses
   OpenLanes__Engine__Dispatcher__Assign__IdleReason ..> OpenLanes__Config : uses
@@ -859,6 +861,7 @@ classDiagram
   OpenLanes__Engine__Unblocking__Drainer ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__Unblocking__Drainer ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Engine__Unblocking__Drainer ..> OpenLanes__UI : uses
+  OpenLanes__Engine__Unblocking__Forgiver ..> OpenLanes__Engine__Dispatcher : uses
   OpenLanes__Engine__Unblocking__Reopener ..> OpenLanes__Error : uses
   OpenLanes__Engine__Unblocking__Reopener ..> OpenLanes__Plans__BlockedFile : uses
   OpenLanes__Engine__Unblocking__Reopener ..> OpenLanes__Plans__Journal : uses

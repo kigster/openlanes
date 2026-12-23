@@ -10,6 +10,8 @@ module OpenLanes
     #   thread of its own; the dispatcher's one face onto the rest.
     # - {Settler}: what follows a drain, good or bad.
     # - {Reopener}: an answer the broker would not take goes back to the page.
+    # - {Forgiver}: a folder that left ⭕/🛑/💣 by any route, not only an ok
+    #   in-engine drain, gets the asker's Blocked round back (issue 301).
     module Unblocking
       # One drain under way.
       #
