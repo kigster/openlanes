@@ -49,6 +49,16 @@ RSpec.describe OpenLanes::Plans::ReviewLabel do
       expect(described_class::MERGEABLE.map(&:name)).to eq(%w[review-approved risk-low opsec-approved])
       expect(described_class.unmergeable(%w[review-approved risk-low opsec-approved ready-to-merge])).to be_empty
       expect(described_class.unmergeable(%w[review-passed risk-low opsec-concerned-approved])).to eq(%w[review-approved opsec-approved])
+      expect(described_class.unmergeable(%w[review-approved risk-low risk-high opsec-approved])).to eq(%w[risk-low])
+      expect(described_class.unmergeable(%w[review-approved risk-low opsec-approved opsec-rejected])).to eq(%w[opsec-approved])
+    end
+  end
+
+  it "names a family that carries more than one assessment at once" do
+    aggregate_failures do
+      expect(described_class.contradictory(%w[review-approved risk-low opsec-approved])).to be_empty
+      expect(described_class.contradictory(%w[risk-low risk-high opsec-approved])).to eq(%w[risk-low risk-high])
+      expect(described_class.contradictory(%w[review-approved opsec-approved opsec-rejected])).to eq(%w[opsec-approved opsec-rejected])
     end
   end
 

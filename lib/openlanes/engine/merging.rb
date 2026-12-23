@@ -8,8 +8,9 @@ module OpenLanes
     # deploy-assessor only writes `plan.md` and signs a risk. Everything that
     # leaves the machine happens here: labelling each `ready-to-merge` pull
     # request with its risk, then `auto-merged` or `merge-manually`. Under
-    # `merge.by: auto` the engine merges the ones that are green and carry
-    # all of {Plans::ReviewLabel::MERGEABLE}, one at a time, and rebases the
+    # `merge.by: auto` the engine merges the ones that are green, whose
+    # persisted risk is low, and that carry all of {Plans::ReviewLabel::MERGEABLE}
+    # with no second label from the same family, one at a time, and rebases the
     # siblings left open onto `main` after each merge. Any other combination
     # of labels waits for a person. A rebase that raises leaves that sibling for a
     # person, and every other open sibling is still rebased or left in the
@@ -225,24 +226,56 @@ module OpenLanes
         machine = Plans::PullRequestMachine.new(pull, live[:labels])
         return nil unless machine.key == :ready_to_merge
 
-        labels = assessed(number, repo, self.class.risk(record.dig("verdicts", number.to_s)), live[:labels])
-        missing = Plans::ReviewLabel.unmergeable(labels)
-        return leave(machine, number, repo, "it lacks #{missing.join(", ")}") unless missing.empty?
+        risk = self.class.risk(record.dig("verdicts", number.to_s))
+        labels = assessed(number, repo, risk, live[:labels])
+        why = blocked(risk, labels)
+        return leave(machine, number, repo, why) if why
         return leave(machine, number, repo, "merge.by is #{merge_by}") unless merge_by == :auto
 
         merge(subject, machine, number, repo, record, live[:head], merge_state: live[:merge_state])
       end
 
       # Says deploy-assessor's risk on the pull request, beside its verdict.
+      # {UNASSESSED} has no label: any leftover {Plans::ReviewLabel::RISK} is
+      # from an earlier visit and must come off, or a stale `risk-low` would
+      # still satisfy {Plans::ReviewLabel.unmergeable}.
       #
       # @param risk [String] one of {RISKS}, or {UNASSESSED}, which no label says
       # @param labels [Array<String>] what the pull request carries now
       # @return [Array<String>] what it carries afterwards
       def assessed(number, repo, risk, labels)
         label = Plans::ReviewLabel.beside("risk-#{risk}")
-        return labels if label.nil? || labels.include?(label.name)
+        return cleared_risk(number, repo, labels) if label.nil?
+        return labels if labels.include?(label.name)
 
         @github.swap_label(number:, repo:, add: label, remove: Plans::ReviewLabel.displaced_by(label))
+      end
+
+      # @return [Array<String>] +labels+ without {Plans::ReviewLabel::RISK}
+      def cleared_risk(number, repo, labels)
+        stale = Plans::ReviewLabel::RISK.map(&:name) & labels.map(&:to_s)
+        stale.each { @github.remove_label(number:, name: it, repo:) }
+        labels - stale
+      end
+
+      # Why this pull request waits for a person. Labels after {#assessed}: a
+      # pair of risks or of security verdicts is not a verdict, a missing
+      # {Plans::ReviewLabel::MERGEABLE} name is not green to merge, and a
+      # current stored risk that is not `low` is not either, even when a
+      # leftover `risk-low` is still on the pull request.
+      #
+      # @param risk [String] one of {RISKS}, or {UNASSESSED}
+      # @param labels [Array<String>] what the pull request carries after {#assessed}
+      # @return [String, nil]
+      def blocked(risk, labels)
+        conflict = Plans::ReviewLabel.contradictory(labels)
+        return "it carries #{conflict.join(" and ")}" unless conflict.empty?
+
+        missing = Plans::ReviewLabel.unmergeable(labels)
+        return "it lacks #{missing.join(", ")}" unless missing.empty?
+        return "its current assessment is #{risk}" unless risk == "low"
+
+        nil
       end
 
       # Merged or closed on GitHub, by the engine a moment ago or by a person

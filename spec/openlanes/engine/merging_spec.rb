@@ -201,6 +201,56 @@ RSpec.describe OpenLanes::Engine::Merging, :fake_gh, :tree do
     end
   end
 
+  # A leftover risk-low must not stand in for a missing or unreadable current
+  # assessment, and two labels from one family are not a verdict.
+  context "when the merge gate reads the current assessment, not leftover labels" do
+    it "does not merge a ready pull request whose current assessment is unassessed, and takes a stale risk-low off" do
+      edit_gh { it["prs"]["1"]["labels"] = %w[review-approved opsec-approved risk-low ready-to-merge] }
+      allow(OpenLanes::UI).to receive(:log)
+      result = merging.assess(plan, "looks fine to me")
+
+      aggregate_failures do
+        expect(merges).to be_empty
+        expect(result.note).to eq("PR #1 merge-manually: it lacks risk-low")
+        expect(labels).not_to include("risk-low")
+        expect(labels).to include("merge-manually", "review-approved", "opsec-approved")
+        expect(risk["verdicts"]).to eq("1" => "unassessed")
+      end
+    end
+
+    it "does not merge when risk-low and risk-high are both on it" do
+      edit_gh { it["prs"]["1"]["labels"] = %w[review-approved opsec-approved risk-low risk-high ready-to-merge] }
+      result = merging.assess(plan, "low")
+
+      aggregate_failures do
+        expect(merges).to be_empty
+        expect(result.note).to eq("PR #1 merge-manually: it carries risk-low and risk-high")
+        expect(plan.status.key).to eq(:completed)
+      end
+    end
+
+    it "does not merge when opsec-approved and opsec-rejected are both on it" do
+      edit_gh { it["prs"]["1"]["labels"] = %w[review-approved opsec-approved opsec-rejected ready-to-merge] }
+      result = merging.assess(plan, "low")
+
+      aggregate_failures do
+        expect(merges).to be_empty
+        expect(result.note).to eq("PR #1 merge-manually: it carries opsec-approved and opsec-rejected")
+        expect(plan.status.key).to eq(:completed)
+      end
+    end
+
+    it "merges when the persisted assessment is low and the approvals are unambiguous" do
+      result = merging.assess(plan, "low")
+
+      aggregate_failures do
+        expect(result).to have_attributes(merged: true)
+        expect(merges).to eq([1])
+        expect(labels).to eq(%w[review-approved opsec-approved risk-low auto-merged])
+      end
+    end
+  end
+
   context "when deploy-assessor says auto but merge.by is human" do
     let(:merge_by) { :human }
 
