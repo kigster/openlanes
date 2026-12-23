@@ -11,8 +11,12 @@ module OpenLanes
           def park(job, base, entry)
             subject = fresh(job.task) or return base.with(ok: false, note: "plan folder vanished")
             target = Verdicts.of(entry) == :product ? :product_blocked : :blocked
+            justify(subject, entry, target)
+            return stranded(job, base, subject, target) unless subject.machine.may?(target)
+
             asked(job, subject, target)
-            parked(base, subject, target)
+            subject.machine.promote!(target)
+            base.with(to: target, status: "Blocked", note: "blocked; see blocked.md")
           end
 
           # deploy-assessor finished, or stopped without a verdict. The engine
@@ -31,26 +35,48 @@ module OpenLanes
 
           private
 
+          # A Blocked signature with no `B<n>` is still a question. Writing one
+          # `## B1` (issue 297) is what lets the folder into ⭕; recording
+          # Blocked first stranded the plan: quota never assigned it again, the
+          # folder stayed put, and `runner.blocked` was empty.
+          def justify(subject, entry, target)
+            return if subject.machine.may?(target)
+            return unless Plans::StateMachine.edge?(subject.status.key, target)
+
+            write_question(subject, entry)
+          end
+
+          def write_question(subject, entry)
+            path = File.join(subject.feature.path, "blocked.md")
+            existing = File.exist?(path) ? File.read(path) : ""
+            File.write(path, Plans::BlockedFile.wrap(existing, fallback: unsigned_body(entry)))
+            subject.reread!
+          end
+
+          def unsigned_body(entry)
+            note = entry.note.to_s.strip
+            clause = note.empty? ? "" : " (#{note})"
+            "#{entry.agent} signed Blocked#{clause} without a `## B<n>` question."
+          end
+
           def asked(job, subject, target)
             ordinal = subject.feature.ordinal.to_s
             remember(ordinal, job.task.agent.name, job.state, "Blocked", job.task.round)
             feed.append(:question, plan: ordinal, agent: job.task.agent.name, note: target.to_s)
           end
 
+          def stranded(job, base, subject, target)
+            remember(plan_of(job), job.task.agent.name, job.state, "Interrupted", job.task.round)
+            base.with(
+              ok:     false,
+              status: "Interrupted",
+              note:   "ledger says Blocked but #{Plans::STATUS_BY_KEY.fetch(target).violation(subject)}"
+            )
+          end
+
           def settled(job, base, result)
             wake!
             base.with(status: "Completed", to: result.to || job.state, note: "#{base.note}; #{result.note}")
-          end
-
-          def parked(base, subject, target)
-            unless subject.machine.may?(target)
-              return base.with(ok: false,
-                status: "Blocked",
-                note: "ledger says Blocked but #{Plans::STATUS_BY_KEY.fetch(target).violation(subject)}")
-            end
-
-            subject.machine.promote!(target)
-            base.with(to: target, status: "Blocked", note: "blocked; see blocked.md")
           end
         end
       end

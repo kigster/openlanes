@@ -31,6 +31,20 @@ module OpenLanes
 
       module_function
 
+      # A Blocked signature with no `B<n>` still needs one question the page
+      # can show. Wrap +existing+ (or +fallback+ when that file is empty) as
+      # `## B1`, with heading markers inside the body turned into bold so
+      # {HEADING} does not end B1 at a leftover `## Question 1` (issue 297).
+      #
+      # @param existing [String] current blocked.md, which may be empty
+      # @param fallback [String] used when existing is blank
+      # @return [String]
+      def wrap(existing, fallback:)
+        source = existing.to_s.strip
+        body = source.empty? ? fallback.to_s.strip : source
+        "# Blocked\n\n## B1\n\n#{demote(body)}\n"
+      end
+
       # @param text [String] the whole of blocked.md
       # @return [Hash{Integer => String}] each question's number to the
       #   lines under its heading; a number written twice keeps the last
@@ -134,6 +148,22 @@ module OpenLanes
         end
         found[open.first] = [open.last, lines.size] if open
         found
+      end
+
+      # Heading markers inside a wrapped body would match {HEADING} and end
+      # B1 at the first leftover `## Question 1`. Bold is still text.
+      #
+      # @param text [String]
+      # @return [String]
+      def demote(text)
+        text.to_s.lines.map do |line|
+          next line unless line.match?(HEADING)
+
+          nl = line.end_with?("\n") ? "\n" : ""
+          indent = line[/^[ \t]{0,3}/]
+          title = line.chomp.sub(/^[ \t]{0,3}\#{1,6}[ \t]+/, "").sub(/[ \t]+\#+\z/, "")
+          title.empty? ? "#{indent}#{nl}" : "#{indent}**#{title}**#{nl}"
+        end.join
       end
     end
   end

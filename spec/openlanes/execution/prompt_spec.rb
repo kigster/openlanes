@@ -160,6 +160,7 @@ RSpec.describe OpenLanes::Execution::Prompt, :tree do
       expect(text).to include("Implementation requirements",
         "requirements, not suggestions",
         "- The database is PG-strict",
+        "write `blocked.md` with a `## B1` question",
         "sign Blocked")
     end
 
@@ -208,6 +209,28 @@ RSpec.describe OpenLanes::Execution::Prompt, :tree do
 
   it "adds no operator section when nobody steered the run" do
     expect(text).not_to include("Operator instructions")
+  end
+
+  it "offers Blocked to an agent whose state can become ⭕" do
+    expect(text).to include("Interrupted` or `Blocked`", "write `blocked.md` with a `## B1` question")
+  end
+
+  describe "an agent whose state cannot block" do
+    def prompt_for(name, status)
+      files = { "spec.md" => spec_body, "plan.md" => "## Task\n" }
+      plans { |t| t.plan "001.00", status, "task", files:, prs: [t.open(1, "Work")] }
+      subject = OpenLanes::Plans::Tree.new(dir: plans_root).subjects.first
+      agent = OpenLanes::Agents.find(name)
+      described_class.new(agent:, subject:, root: "/repo", profile: OpenLanes::Agents::Profile.resolve(agent)).to_s
+    end
+
+    it "does not offer Blocked to a reviewer" do
+      expect(prompt_for("staff-reviewer", :in_review)).not_to include("`Blocked`", "sign Blocked")
+    end
+
+    it "does not offer Blocked to the verifier" do
+      expect(prompt_for("verifier", :verifying)).not_to include("`Blocked`", "sign Blocked")
+    end
   end
 
   # A stopped rebase (D10): the invocation resolves it and nothing else.
