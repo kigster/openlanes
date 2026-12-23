@@ -43,6 +43,10 @@ RSpec.describe OpenLanes::Frontmatter do
     expect { split("#{"---\ntitle: x\n---\n".b}\xFF") }.to raise_error(OpenLanes::Error, /UTF-8/)
   end
 
+  it "treats a binary string that cannot be transcoded as not UTF-8" do
+    expect { split((+"\xFF").force_encoding(Encoding::ASCII_8BIT)) }.to raise_error(OpenLanes::Error, /UTF-8/)
+  end
+
   it "reads frontmatter that is not a mapping as no keys" do
     meta, body = split("---\n- one\n- two\n---\nbody\n")
 

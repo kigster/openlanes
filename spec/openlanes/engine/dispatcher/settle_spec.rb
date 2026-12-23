@@ -36,6 +36,42 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Settle, :tree do
     expect(desk.feed).to have_received(:ended)
   end
 
+  it "closes the Started stage at once when the plan is set aside for something other than the file" do
+    runner.set_aside.hold(plan, "start failed: no worktree")
+    desk.running << crashed
+    settle.reap
+
+    expect(OpenLanes::Plans::PlanState.for(plan.feature.path).stages.last)
+      .to include("handed_back" => true, "status" => "Interrupted")
+  end
+
+  it "remembers the round when writing Interrupted raises, and writes it on the next reap" do
+    runner.set_aside.hold(plan, "start failed: no worktree")
+    desk.running << crashed
+    allow(desk).to receive(:stage!).and_raise(Errno::EACCES, "state.json")
+    settle.reap
+    allow(desk).to receive(:stage!).and_call_original
+    allow(runner.set_aside).to receive(:holds?).and_return(false)
+    settle.reap
+
+    expect(OpenLanes::Plans::PlanState.for(plan.feature.path).stages.last)
+      .to include("handed_back" => true, "status" => "Interrupted")
+  end
+
+  it "puts the shelf back when closing it after a repair still cannot write" do
+    File.write(File.join(plan.feature.path, "state.json"), "{ nope")
+    desk.running << crashed
+    settle.reap
+    File.write(File.join(plan.feature.path, "state.json"), "{}\n")
+    allow(desk).to receive(:stage!).and_raise(Errno::EACCES, "state.json")
+    settle.reap
+    allow(desk).to receive(:stage!).and_call_original
+    settle.reap
+
+    expect(OpenLanes::Plans::PlanState.for(plan.feature.path).stages.last)
+      .to include("handed_back" => true)
+  end
+
   it "makes a failed attempt of a job whose thread raised, and keeps its row on the screen" do
     desk.running << crashed
     settle.reap
