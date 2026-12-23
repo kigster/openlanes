@@ -105,6 +105,7 @@ classDiagram
   <<module>> OpenLanes__Plans__Journal
   class OpenLanes__Plans__PlanState["OpenLanes::Plans::PlanState"]
   class OpenLanes__Plans__Spec["OpenLanes::Plans::Spec"]
+  class OpenLanes__Plans__StateMachine["OpenLanes::Plans::StateMachine"]
   class OpenLanes__Runtime["OpenLanes::Runtime"]
   <<module>> OpenLanes__Runtime
   class OpenLanes__Supervision["OpenLanes::Supervision"]
@@ -237,6 +238,7 @@ classDiagram
   OpenLanes__Execution__Prompt ..> OpenLanes__Plans__Journal : uses
   OpenLanes__Execution__Prompt ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Execution__Prompt ..> OpenLanes__Plans__Spec : uses
+  OpenLanes__Execution__Prompt ..> OpenLanes__Plans__StateMachine : uses
   OpenLanes__Execution__ReviewPacket ..> OpenLanes__Error : uses
   OpenLanes__Execution__ReviewPacket ..> OpenLanes__Execution__ReviewPacket__Shelf : uses
   OpenLanes__Execution__ReviewPacket ..> OpenLanes__UI : uses

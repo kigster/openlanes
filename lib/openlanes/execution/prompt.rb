@@ -344,14 +344,36 @@ module OpenLanes
               #{sign} --status Completed#{handoff}
 
           Sign `Completed` only if your assignment is genuinely done. Otherwise
-          use `--status "Almost completed"`, `Interrupted` or `Blocked`, with no
-          `--next`. Where your instructions say to sign `Blocked, round N
-          (technical)` or `Completed, round N (great)`, pass the words in
-          parentheses as `--note technical` or `--note great`. The harness
+          #{ledger_otherwise} The harness
           renames the plan folder and starts the next agent from these
           signatures; you never rename the folder yourself.
         SECTION
       end
+
+      # `Blocked` is only a real move from {Plans::StateMachine::BLOCKABLE}.
+      # Offering it to a reviewer or the verifier was a signature the machine
+      # then refused, which stranded the plan (issue 297).
+      #
+      # @return [String]
+      def ledger_otherwise
+        if blockable?
+          <<~LINE.chomp
+            use `--status "Almost completed"`, `Interrupted` or `Blocked`, with no
+            `--next`. Where your instructions say to sign `Blocked, round N
+            (technical)` or `Completed, round N (great)`, pass the words in
+            parentheses as `--note technical` or `--note great`.
+          LINE
+        else
+          <<~LINE.chomp
+            use `--status "Almost completed"` or `Interrupted`, with no
+            `--next`. Where your instructions say to sign `Completed, round N
+            (great)`, pass the words in parentheses as `--note great`.
+          LINE
+        end
+      end
+
+      # @return [Boolean] whether this plan's state can become ⭕
+      def blockable? = Plans::StateMachine.edge?(subject.status.key, :blocked)
 
       # The journal (M2): how to keep it, and what it already holds. Said to
       # every agent, identically, for the same reason as the ledger. What it
@@ -767,10 +789,21 @@ module OpenLanes
 
         "\n## Implementation requirements\n\n" \
           "These are requirements, not suggestions. Do exactly what each one says; do not substitute, " \
-          "weaken or reinterpret one, and do not decide you know better. If you cannot meet one, stop " \
-          "and sign Blocked with `--note technical`, and write which requirement and why in the " \
-          "document you own. A reviewer rejects work that does not meet them.\n\n" \
+          "weaken or reinterpret one, and do not decide you know better. #{requirements_way_out}" \
+          "A reviewer rejects work that does not meet them.\n\n" \
           "#{requirements.map { |item| "- #{item}" }.join("\n")}\n"
+      end
+
+      # Status validation will not accept a Blocked signature without a
+      # `## B<n>` in `blocked.md`. Telling the agent to write the reason "in
+      # the document you own" produced exactly that refused signature.
+      #
+      # @return [String]
+      def requirements_way_out
+        return "" unless blockable?
+
+        "If you cannot meet one, stop and write `blocked.md` with a `## B1` question " \
+          "naming which requirement and why, then sign Blocked with `--note technical`. "
       end
 
       # What the spec's author would build it with, if they said. Labelled as

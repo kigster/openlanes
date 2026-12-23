@@ -518,6 +518,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Rename__Parking --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Parking ..> OpenLanes__Error : uses
   OpenLanes__Engine__Dispatcher__Rename__Parking ..> OpenLanes__Plans : uses
+  OpenLanes__Engine__Dispatcher__Rename__Parking ..> OpenLanes__Plans__StateMachine : uses
   OpenLanes__Engine__Dispatcher__Rename__Promotion --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Promotion ..> OpenLanes__Plans : uses
   OpenLanes__Engine__Dispatcher__Rename__Promotion ..> OpenLanes__Plans__Mailbox : uses
