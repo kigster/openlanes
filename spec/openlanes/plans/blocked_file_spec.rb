@@ -25,6 +25,45 @@ RSpec.describe OpenLanes::Plans::BlockedFile do
     end
   end
 
+  describe ".wrap" do
+    it "puts fallback under B1 when the file is empty" do
+      md = described_class.wrap("  \n", fallback: "researcher signed Blocked without a `## B<n>` question.")
+      expect(described_class.bodies(md)[1]).to include("researcher signed Blocked")
+    end
+
+    it "keeps a leftover heading as text so it does not end B1" do
+      md = described_class.wrap("## Question 1\n\nWhich vendor?\n", fallback: "unused")
+      question = described_class.bodies(md)[1]
+
+      aggregate_failures do
+        expect(question).to include("Which vendor?")
+        expect(question).to include("Question 1")
+        expect(md).not_to match(/^## Question 1/)
+      end
+    end
+
+    it "demotes every heading in the wrapped body, not only the first" do
+      md = described_class.wrap("## Question 1\n\nWhich?\n### Notes\nmore\n", fallback: "x")
+      question = described_class.bodies(md)[1]
+
+      aggregate_failures do
+        expect(question).to include("Which?")
+        expect(question).to include("Notes")
+        expect(question).to include("more")
+      end
+    end
+
+    it "demotes a heading that is the whole file, with no trailing newline" do
+      md = described_class.wrap("## Question 1", fallback: "x")
+      expect(described_class.bodies(md)[1]).to include("Question 1")
+    end
+
+    it "drops an empty heading marker rather than leaving a nested heading" do
+      md = described_class.wrap("## \n\nWhich vendor?", fallback: "x")
+      expect(described_class.bodies(md)[1]).to include("Which vendor?")
+    end
+  end
+
   describe ".answers" do
     it "reads each answer up to the next question" do
       expect(described_class.answers(text)).to eq(1 => "\nSplit them.\n\n")

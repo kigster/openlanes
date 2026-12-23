@@ -9,6 +9,11 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename, :tree do
 
   def folder = File.basename(tree.reload.subjects.first.feature.path)
 
+  def blocked_question
+    text = File.read(File.join(tree.reload.find("001.00").feature.path, "blocked.md"))
+    OpenLanes::Plans::BlockedFile.bodies(text)[1]
+  end
+
   def entry(agent: coder, status: "Blocked", note: nil)
     OpenLanes::Plans::Ledger::Entry.new(at: Time.now, agent: agent.name, status:, round: 1, note:, file: "plan.md", line: 1)
   end
@@ -54,13 +59,11 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename, :tree do
   it "writes a B1 and parks a Blocked signature the folder did not justify" do
     parked = rename.park(job_for(plan, coder), base_attempt, entry)
     path = tree.reload.find("001.00").feature.path
-    body = File.read(File.join(path, "blocked.md"))
 
     aggregate_failures do
       expect(parked).to have_attributes(ok: true, status: "Blocked", to: :blocked)
       expect(File.basename(path)).to include("⭕")
-      expect(body).to match(/^## B1/)
-      expect(body).to include("#{coder.name} signed Blocked without a `## B<n>` question")
+      expect(blocked_question).to include("#{coder.name} signed Blocked without a `## B<n>` question")
       expect(desk.past_rounds(plan, coder).last[:status]).to eq("Blocked")
     end
   end
@@ -68,22 +71,20 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename, :tree do
   it "keeps a malformed question's body under the B1 it writes" do
     File.write(File.join(plan.feature.path, "blocked.md"), "## Question 1\n\nWhich vendor?\n")
     parked = rename.park(job_for(plan, coder), base_attempt, entry)
-    body = File.read(File.join(tree.reload.find("001.00").feature.path, "blocked.md"))
 
     aggregate_failures do
       expect(parked.to).to eq(:blocked)
-      expect(body).to match(/^## B1/)
-      expect(body).to include("Which vendor?")
+      expect(blocked_question).to include("Which vendor?")
+      expect(blocked_question).to include("Question 1")
     end
   end
 
   it "puts the signature note on the B1 it writes" do
     parked = rename.park(job_for(plan, coder), base_attempt, entry(note: "technical"))
-    body = File.read(File.join(tree.reload.find("001.00").feature.path, "blocked.md"))
 
     aggregate_failures do
       expect(parked.to).to eq(:blocked)
-      expect(body).to include("(technical)")
+      expect(blocked_question).to include("(technical)")
     end
   end
 

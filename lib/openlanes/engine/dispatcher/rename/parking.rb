@@ -49,13 +49,8 @@ module OpenLanes
           def write_question(subject, entry)
             path = File.join(subject.feature.path, "blocked.md")
             existing = File.exist?(path) ? File.read(path) : ""
-            File.write(path, question_body(entry, existing))
+            File.write(path, Plans::BlockedFile.wrap(existing, fallback: unsigned_body(entry)))
             subject.reread!
-          end
-
-          def question_body(entry, existing)
-            body = existing.strip.empty? ? unsigned_body(entry) : existing.strip
-            "# Blocked\n\n## B1\n\n#{body}\n"
           end
 
           def unsigned_body(entry)

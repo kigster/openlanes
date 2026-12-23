@@ -121,7 +121,7 @@ classDiagram
   OpenLanes__Engine ..> OpenLanes__Locking : 3
   OpenLanes__Engine ..> OpenLanes__Log : 3
   OpenLanes__Engine ..> OpenLanes__Memory : 1
-  OpenLanes__Engine ..> OpenLanes__Plans : 130
+  OpenLanes__Engine ..> OpenLanes__Plans : 131
   OpenLanes__Engine ..> OpenLanes__Supervision : 2
   OpenLanes__Engine ..> OpenLanes__UI : 55
   OpenLanes__Engine ..> OpenLanes__Vcs : 15

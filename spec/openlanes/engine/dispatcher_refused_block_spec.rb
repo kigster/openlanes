@@ -49,6 +49,11 @@ RSpec.describe "a Blocked signature without a B<n> question", :tree do
     dispatcher.runner.blocked.map { it.feature.ordinal.to_s }
   end
 
+  def blocked_question
+    text = File.read(File.join(tree.reload.find("001.00").feature.path, "blocked.md"))
+    OpenLanes::Plans::BlockedFile.bodies(text)[1]
+  end
+
   before do
     allow(OpenLanes::UI).to receive(:log)
     plans { |t| t.plan "001.00", :new, "minesweeper", files: { "spec.md" => spec_body } }
@@ -59,13 +64,12 @@ RSpec.describe "a Blocked signature without a B<n> question", :tree do
   shared_examples "parks the plan and stays waiting" do
     it "writes a B1, parks the folder, and waits for an answer" do
       dispatcher = run_until_idle
-      path = tree.reload.find("001.00").feature.path
       idle = dispatcher.send(:idle_reason, tree.reload.subjects)
 
       aggregate_failures do
         expect(calls).to eq(%w[researcher])
         expect(status_of("001.00")).to eq(:blocked)
-        expect(File.read(File.join(path, "blocked.md"))).to match(/^## B1/)
+        expect(blocked_question.to_s.strip).not_to be_empty
         expect(blocked_ordinals(dispatcher)).to eq(["001.00"])
         expect(idle).to include("waiting for answers on 001.00")
       end
@@ -97,8 +101,7 @@ RSpec.describe "a Blocked signature without a B<n> question", :tree do
 
     it "keeps the agent's own words under B1" do
       run_until_idle
-      body = File.read(File.join(tree.reload.find("001.00").feature.path, "blocked.md"))
-      expect(body).to include("Which vendor?")
+      expect(blocked_question).to include("Which vendor?")
     end
   end
 end
