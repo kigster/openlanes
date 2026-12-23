@@ -814,9 +814,16 @@ RSpec.describe OpenLanes::CLI::Run, :tree do
       expect(OpenLanes::Web).not_to have_received(:launcher)
     end
 
-    # A person's merge is the factory's to wait for.
-    it "ends at the fixed point, watching no pull request" do
-      expect(OpenLanes::Engine::Runner).to have_received(:new).with(hash_excluding(:stay, :watch))
+    # A person's merge is the factory's to wait for, so the run still ends
+    # at its first fixed point. It does watch once at the start, so a plan
+    # whose pull request is already merged is settled before anyone is
+    # assigned (#304).
+    it "ends at the fixed point, after one pull-request poll" do
+      aggregate_failures do
+        expect(OpenLanes::Engine::Runner).to have_received(:new).with(hash_excluding(:stay))
+        expect(OpenLanes::Engine::Runner).to have_received(:new)
+          .with(hash_including(watch: an_instance_of(OpenLanes::Engine::PrWatch)))
+      end
     end
 
     it "is a node of its own on the board, so its claims are not the factory's" do
