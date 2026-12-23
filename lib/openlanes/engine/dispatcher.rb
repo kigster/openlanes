@@ -80,6 +80,7 @@ module OpenLanes
       # under a `Monitor`, so a hook that ticks from inside a tick does not deadlock.
       def tick
         @tick_lock.synchronize do
+          runner.set_aside.begin_tick(runner.tree.subjects)
           @before_tick.each { |hook| hook.call(self) }
           @ticker.call(@restart.method(:convert_questions))
           @restart.persist

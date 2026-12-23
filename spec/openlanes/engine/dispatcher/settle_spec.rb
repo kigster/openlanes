@@ -27,6 +27,15 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Settle, :tree do
     expect([settle.reap, desk.running.size]).to eq([[], 1])
   end
 
+  it "ends the journal feed when shelving a round on a set-aside plan" do
+    File.write(File.join(plan.feature.path, "state.json"), "{ nope")
+    desk.running << crashed
+    allow(desk.feed).to receive(:ended).and_call_original
+    settle.reap
+
+    expect(desk.feed).to have_received(:ended)
+  end
+
   it "makes a failed attempt of a job whose thread raised, and keeps its row on the screen" do
     desk.running << crashed
     settle.reap

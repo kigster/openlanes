@@ -20,7 +20,7 @@ module OpenLanes
           #
           # @return [void]
           def reconcile
-            busy = untouchable
+            busy = untouchable | runner.set_aside.ordinals
             Lifecycle::Resync::Dirs.new(tree: runner.tree.reload, except: busy).call(commit: !runner.dry_run?)
             fast_forward(busy) unless runner.dry_run?
             runner.age!(except: busy)
@@ -34,7 +34,11 @@ module OpenLanes
           # @param busy [Array<String>] ordinals an agent is working right now
           # @return [void]
           def fast_forward(busy)
-            runner.in_scope.each { |subject| advance(subject) unless busy.include?(subject.feature.ordinal.to_s) }
+            runner.in_scope.each do |subject|
+              next if busy.include?(subject.feature.ordinal.to_s)
+
+              containment.plan(subject, during: "lanes") { advance(subject) }
+            end
           end
 
           # More than one hop in a tick: a plan already at 📋 with a `building`

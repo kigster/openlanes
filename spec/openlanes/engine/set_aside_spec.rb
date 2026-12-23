@@ -69,6 +69,29 @@ RSpec.describe OpenLanes::Engine::SetAside, :tree do
     it "knows the folder as the one that is unreadable" do
       expect([set_aside.unreadable?(plan.feature.path), set_aside.unreadable?(other.feature.path)]).to eq([true, false])
     end
+
+    it "drops the entry when the folder is gone, without treating a stale rename path as gone" do
+      set_aside.holds?(plan)
+      stale = instance_double(OpenLanes::Plans::Subject,
+        feature: instance_double(OpenLanes::Plans::Feature, ordinal: plan.feature.ordinal, path: "#{plan.feature.path}-renamed"))
+      set_aside.begin_tick([plan, other])
+      still = set_aside.holds?(stale)
+      FileUtils.rm_rf(plan.feature.path)
+      set_aside.begin_tick([other])
+
+      expect([still, set_aside.entries]).to eq([true, []])
+    end
+
+    it "keeps a remembered shelf while the folder is still in the tree, and drops it once it is gone" do
+      set_aside.remember_shelf(plan.feature.ordinal, "researcher", 1)
+      set_aside.begin_tick([plan, other])
+      kept = set_aside.take_shelves(plan.feature.ordinal)
+      set_aside.remember_shelf(plan.feature.ordinal, "researcher", 1)
+      FileUtils.rm_rf(plan.feature.path)
+      set_aside.begin_tick([other])
+
+      expect([kept, set_aside.take_shelves(plan.feature.ordinal)]).to eq([[{ ordinal: "001.00", agent: "researcher", round: 1 }], []])
+    end
   end
 
   it "does not take a path that is no plan folder for an unreadable plan" do

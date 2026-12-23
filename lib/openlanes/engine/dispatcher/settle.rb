@@ -17,6 +17,7 @@ module OpenLanes
           @records = Records.new(desk)
           @announcement = Announcement.new(desk)
           @linger = Linger.new(desk, row:)
+          @shelved = Shelved.new(desk)
         end
 
         # @return [void] see {Replacement#end_replacements}
@@ -24,7 +25,15 @@ module OpenLanes
 
         # @return [void]
         def reap
-          running.select(&:finished?).each { containment.aside?(it) ? shelve(it) : reap_one(it) }
+          @shelved.close_ready
+          running.select(&:finished?).each do |job|
+            next shelve(job) if containment.aside?(job)
+
+            subject = fresh(job.task)
+            next shelve(job) if subject.nil?
+
+            containment.plan(subject, during: "settle") { reap_one(job) }
+          end
         end
 
         private
@@ -45,7 +54,10 @@ module OpenLanes
         def shelve(job)
           running.delete(job)
           ladder.forget(job)
-          attempts << @account.call(job).with(ok: false, note: "not settled: the plan was set aside while its agent ran")
+          attempt = @account.call(job).with(ok: false, note: "not settled: the plan was set aside while its agent ran")
+          feed.ended(job, attempt)
+          @shelved.remember(job)
+          attempts << attempt
           UI.log("round not settled: the plan is set aside", level: :error, **job.task.log_fields)
         end
 

@@ -17,8 +17,13 @@ module OpenLanes
           #
           # @return [Array<String>]
           def untouchable
-            busy + runner.tree.subjects.select { runner.foreign?(it) || locked_elsewhere?(it) || held_outside?(it) }
-                         .map { it.feature.ordinal.to_s }
+            busy + runner.tree.subjects.filter_map { |subject|
+              next unless @desk.containment.plan(subject, during: "fence") {
+                runner.foreign?(subject) || locked_elsewhere?(subject) || held_outside?(subject)
+              }
+
+              subject.feature.ordinal.to_s
+            }
           end
 
           # Plans whose CI and coverage are being looked at off the loop's

@@ -34,16 +34,10 @@ module OpenLanes
         # @return [void]
         def dispatch
           cli_pause.probe
-          @quota.ask_for_rounds
-          refusals.clear
-          started = 0
-          while running.size < runner.jobs && (pair = next_dispatchable)
-            outcome = claim_and_start(pair)
-            break unless outcome
-
-            started += 1 unless outcome == :skipped
-          end
-          settle_idle(started) if stay?
+          containment.begin_pass
+          fill_slots
+        ensure
+          containment.end_pass
         end
 
         # Whether an idle staying run skips this tick's dispatch. Dispatching
@@ -64,6 +58,30 @@ module OpenLanes
         end
 
         private
+
+        def fill_slots
+          return pause_starts if runner.breaker.paused?
+
+          @quota.ask_for_rounds
+          refusals.clear
+          started = start_as_many
+          settle_idle(started) if stay?
+        end
+
+        def pause_starts
+          settle_idle(0) if stay?
+        end
+
+        def start_as_many
+          started = 0
+          while running.size < runner.jobs && (pair = next_dispatchable)
+            outcome = claim_and_start(pair)
+            break unless outcome
+
+            started += 1 unless outcome == :skipped
+          end
+          started
+        end
 
         # Lost to another machine between the check and the claim, or Redis
         # cannot say who holds it (W31), or lost to an agent outside

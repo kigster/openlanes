@@ -138,7 +138,13 @@ module OpenLanes
         # @return [Array<OpenLanes::Lifecycle::Resync::Dirs::Change>]
         def plan
           held = held_paths
-          tree.everything.subjects.flat_map { |subject| left_alone?(subject, held) ? [] : changes_for(subject) }
+          tree.everything.subjects.flat_map do |subject|
+            next [] if left_alone?(subject, held)
+
+            changes_for(subject)
+          rescue SystemCallError, IOError, EncodingError, OpenLanes::Error
+            []
+          end
         end
 
         # Specs that still carry `how-to-verify:` in their frontmatter.
@@ -153,7 +159,11 @@ module OpenLanes
             next unless File.file?(path)
 
             text = File.read(path, encoding: "UTF-8")
+            next unless text.valid_encoding?
+
             Rewrite.new(dirname: subject.feature.dirname, path:) unless Plans::Spec.migrate_how_to_verify(text).equal?(text)
+          rescue SystemCallError, IOError, EncodingError, OpenLanes::Error
+            nil
           end
         end
 
@@ -162,8 +172,12 @@ module OpenLanes
         # @return [Array<OpenLanes::Lifecycle::Resync::Dirs::HeldLock>]
         def locks
           tree.everything.subjects.filter_map do |subject|
+            next if @except.include?(subject.feature.ordinal.to_s)
+
             lock = Plans::Lock.read(subject.feature.path) or next
             HeldLock.new(dirname: subject.feature.dirname, path: subject.feature.path, lock:)
+          rescue SystemCallError, IOError
+            nil
           end
         end
 

@@ -38,6 +38,10 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
 
   def status_of(ordinal) = tree.reload.find(OpenLanes::Plans::Ordinal.parse(ordinal)).status.key
 
+  def stages_of(ordinal)
+    OpenLanes::Plans::PlanState.for(tree.reload.find(OpenLanes::Plans::Ordinal.parse(ordinal)).feature.path).stages
+  end
+
   def lines = logged.map(&:first)
 
   # A staying engine, as `openlanes start` runs it, ticked by hand.
@@ -105,6 +109,32 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
 
       expect(tick_until(dispatcher) { status_of("001.00") == :researched }).to be(true)
     end
+
+    it "does not rename the folder while the plan is set aside" do
+      File.write(File.join(broken, "spec.md"), "#{spec_body}\n## Research\n\nDone.\n")
+      OpenLanes::Plans::Ledger.append(File.join(broken, "spec.md"),
+        "> [#{stamp}] [ agent: researcher   status: Completed, round 1 ]")
+      dispatcher = staying
+      tick_until(dispatcher) { status_of("002.00") == :researched }
+      3.times { dispatcher.tick }
+
+      expect(File.basename(broken)).to include("broken-one")
+      expect(status_of("001.00")).to eq(:new)
+    end
+  end
+
+  context "when state.json is valid JSON of the wrong shape" do
+    before { File.write(state_file, '{"stages": null}') }
+
+    it "finishes the healthy plan without raising, and leaves the file as it was" do
+      expect { engine }.not_to raise_error
+
+      aggregate_failures do
+        expect(status_of("002.00")).to eq(:researched)
+        expect(File.read(state_file)).to eq('{"stages": null}')
+        expect(lines.grep(/set aside/).first).to include("stages is not an array")
+      end
+    end
   end
 
   context "when the file goes bad under a running engine" do
@@ -140,6 +170,17 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
         expect(File.read(File.join(broken, "state.json"))).to eq(conflicted)
       end
     end
+
+    it "closes the Started stage once the file is repaired" do
+      runner = OpenLanes::Engine::Runner.new(tree:, executor: spoiling, agents:, isolation: :shared, jobs: 1, sleeper: ->(_) {}, extensions:)
+      dispatcher = described_class.new(runner:, sleeper: ->(_) {}, stay: true, rescan: 1, extensions:)
+      tick_until(dispatcher) { status_of("002.00") == :researched }
+      current = tree.reload.find(OpenLanes::Plans::Ordinal.parse("001.00")).feature.path
+      File.write(File.join(current, "state.json"), "{}\n")
+
+      expect(tick_until(dispatcher) { stages_of("001.00").any? { it["handed_back"] } }).to be(true)
+      expect(stages_of("001.00").last).to include("handed_back" => true, "status" => "Interrupted")
+    end
   end
 
   context "when a plan's start raises, as `git worktree add` does for a branch checked out elsewhere" do
@@ -155,8 +196,6 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
         end
       end
     end
-
-    def stages_of(ordinal) = OpenLanes::Plans::PlanState.for(tree.reload.find(OpenLanes::Plans::Ordinal.parse(ordinal)).feature.path).stages
 
     it "finishes the healthy plan" do
       refusing_runner.call
@@ -194,6 +233,77 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
       refusing_runner.call
 
       expect(Dir.children(broken)).not_to include(OpenLanes::Plans::Lock::FILENAME)
+    end
+  end
+
+  context "when every start hits a full disk" do
+    it "trips the breaker, does not cap the plans, and starts them once the disk is free" do
+      runner = OpenLanes::Engine::Runner.new(tree:, executor:, agents:, isolation: :shared, jobs: 1, sleeper: ->(_) {}, extensions:)
+      hits = 0
+      prepare = runner.method(:prepare)
+      allow(runner).to receive(:prepare) do |agent, subject, round, **options|
+        hits += 1
+        raise Errno::ENOSPC, "state.json" if hits <= 2
+
+        prepare.call(agent, subject, round, **options)
+      end
+      dispatcher = described_class.new(runner:, sleeper: ->(_) {}, stay: true, rescan: 1, extensions:)
+      tick_until(dispatcher) { runner.breaker.open? }
+
+      aggregate_failures do
+        expect(stages_of("001.00")).to all(satisfy { |s| s["status"] != OpenLanes::Plans::PlanState::FAILED_START })
+        expect(stages_of("002.00")).to all(satisfy { |s| s["status"] != OpenLanes::Plans::PlanState::FAILED_START })
+        expect(lines.grep(/engine-wide fault/).first).to include("Errno::ENOSPC")
+      end
+
+      clock.advance(30)
+      expect(tick_until(dispatcher) { status_of("001.00") == :researched && status_of("002.00") == :researched }).to be(true)
+    end
+  end
+
+  context "when a spec.md cannot be read during quota" do
+    it "contains mode 000 and invalid UTF-8, and still finishes the other plan" do
+      File.chmod(0o000, File.join(broken, "spec.md"))
+      expect { engine }.not_to raise_error
+      expect(status_of("002.00")).to eq(:researched)
+    ensure
+      File.chmod(0o644, File.join(broken, "spec.md")) if File.exist?(File.join(broken, "spec.md"))
+    end
+
+    it "contains invalid UTF-8 in spec.md" do
+      File.binwrite(File.join(broken, "spec.md"), "---\ntitle: x\n---\n\xFF")
+      expect { engine }.not_to raise_error
+      expect(status_of("002.00")).to eq(:researched)
+    end
+  end
+
+  context "when a lock file cannot be read during convert" do
+    it "contains the read and finishes the other plan" do
+      OpenLanes::Plans::Lock.write(broken)
+      File.chmod(0o000, OpenLanes::Plans::Lock.path(broken))
+      expect { engine }.not_to raise_error
+      expect(status_of("002.00")).to eq(:researched)
+    ensure
+      path = OpenLanes::Plans::Lock.path(broken)
+      File.chmod(0o644, path) if File.exist?(path)
+    end
+  end
+
+  context "when state.json cannot be written" do
+    it "contains a directory sitting at the path" do
+      FileUtils.rm_f(state_file)
+      Dir.mkdir(state_file)
+      expect { engine }.not_to raise_error
+      expect(status_of("002.00")).to eq(:researched)
+      expect(File.directory?(state_file)).to be(true)
+    end
+
+    it "contains a folder the process may not write" do
+      File.chmod(0o555, broken)
+      expect { engine }.not_to raise_error
+      expect(status_of("002.00")).to eq(:researched)
+    ensure
+      FileUtils.chmod_R("u+rwx", File.dirname(broken)) if File.directory?(File.dirname(broken))
     end
   end
 

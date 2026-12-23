@@ -139,6 +139,7 @@ module OpenLanes
         @attempts = []
         @dropped = []
         @set_aside = SetAside.new
+        @breaker = Breaker.new
         @jobs = isolated? ? jobs : 1
       end
 
@@ -147,6 +148,10 @@ module OpenLanes
       # @return [OpenLanes::Engine::SetAside] the plans this run steps around
       #   because working them raised (issue 305)
       attr_reader :set_aside
+
+      # @return [OpenLanes::Engine::Breaker] an engine-wide fault, pausing
+      #   every start without capping the plans it hit
+      attr_reader :breaker
 
       # @return [OpenLanes::Engine::Verification::Driver, nil]
       attr_reader :verification
@@ -298,6 +303,7 @@ module OpenLanes
       def call
         @events = @events.with(run: mint_run)
         @events.record(:run_started, jobs: @jobs, isolation: @isolation.to_s, memory: @memory)
+        dispatcher = nil
         dispatcher = Dispatcher.new(runner: self,
           state:    @state,
           rounds:   @rounds,
@@ -310,6 +316,9 @@ module OpenLanes
           journal:    @journal)
         yield dispatcher if block_given?
         @attempts = dispatcher.run
+      rescue StandardError => e
+        Dispatcher::Containment.died(e) unless dispatcher
+        raise
       ensure
         @events.record(:run_finished, rounds: @attempts.map(&:round).max || 0, changed: @attempts.count(&:advanced?))
       end
@@ -466,8 +475,18 @@ module OpenLanes
       # @return [OpenLanes::Plans::Status]
       def effective_status(subject) = Lifecycle::Lanes.target(subject) || Lifecycle::Resync::Dirs.target(subject)
 
+      # True when every in-scope plan is done or parked. A plan set aside, or
+      # an engine-wide fault, is neither: the run is not a success. {#in_scope}
+      # is asked first so an unreadable file this has not yet looked at is
+      # found before the empty-entries check.
+      #
       # @return [Boolean]
-      def settled? = in_scope.all? { |s| Plans::StateMachine::SETTLED.include?(s.status.key) }
+      def settled?
+        present = in_scope
+        return false unless @set_aside.entries.empty? && !@breaker.open?
+
+        present.all? { |s| Plans::StateMachine::SETTLED.include?(s.status.key) }
+      end
 
       # A dry run gets the shared root whatever the isolation says: nothing
       # runs in the checkout, and `git worktree add` is a side effect a

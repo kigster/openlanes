@@ -115,9 +115,11 @@ classDiagram
   OpenLanes__Plans ..> OpenLanes__Plans__Verdict : uses
   OpenLanes__Plans ..> OpenLanes__Runtime : uses
   OpenLanes__Plans ..> OpenLanes__UI : uses
+  OpenLanes__Plans__Dependencies ..> OpenLanes__Error : uses
   OpenLanes__Plans__Dependencies ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes__Plans__Dependencies ..> OpenLanes__Plans__Spec : uses
   OpenLanes__Plans__Dependencies ..> OpenLanes__Plans__StateMachine : uses
+  OpenLanes__Plans__Execution ..> OpenLanes__Error : uses
   OpenLanes__Plans__Execution ..> OpenLanes__Frontmatter : uses
   OpenLanes__Plans__Execution ..> OpenLanes__Plans__Spec : uses
   OpenLanes__Plans__Findings ..> OpenLanes__Error : uses

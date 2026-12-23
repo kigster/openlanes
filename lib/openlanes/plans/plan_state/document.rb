@@ -11,6 +11,15 @@ module OpenLanes
       # sees half a file. The lock is in the temp dir, keyed by the plan's
       # number, because the folder it protects is renamed as the plan moves.
       class Document
+        # Sections that must be arrays of objects when present: the readers
+        # call `select` / `rfind` / `<<` on them, so a null or a number used
+        # to take the engine down (issue 305, the review of PR 316).
+        ARRAYS = %w[stages signatures messages extensions conversions rulings].freeze
+
+        # Sections that must be objects when present. `null` is allowed: the
+        # schema says so for some, and the readers treat a missing key as none.
+        OBJECTS = %w[plan finished quality_ask global_lock merge_risk memory].freeze
+
         # @param text [String, nil]
         # @return [Time] the epoch for text that is not a time
         def self.parse_time(text)
@@ -34,14 +43,17 @@ module OpenLanes
         def exist? = File.file?(path)
 
         # @return [Hash] the whole document, or a fresh one when there is none yet
-        # @raise [Unreadable] when the file is there and cannot be opened or parsed
+        # @raise [Unreadable] when the file is there and cannot be opened, parsed,
+        #   or does not have the shape the sections read
         def read
-          data = exist? ? JSON.parse(File.read(path, encoding: "UTF-8")) : nil
-          data.is_a?(Hash) ? skeleton.merge(data) : skeleton
+          raise Unreadable.new(dir, "cannot be read: it is a directory") if File.directory?(path)
+          return skeleton unless exist?
+
+          shaped(JSON.parse(File.read(path, encoding: "UTF-8")))
         rescue JSON::ParserError => e
-          raise Unreadable.new(dir, "is not valid JSON: #{e.message.lines.first.strip}")
-        rescue SystemCallError => e
-          raise Unreadable.new(dir, "cannot be read: #{e.message}")
+          raise Unreadable.new(dir, "is not valid JSON: #{brief(e)}")
+        rescue SystemCallError, IOError, EncodingError => e
+          raise Unreadable.new(dir, "cannot be read: #{brief(e)}")
         end
 
         # The first write into a {Husk} is refused: that write is what turned a
@@ -90,12 +102,55 @@ module OpenLanes
 
         # @param data [Hash]
         # @return [void]
+        # @raise [Unreadable] when the file cannot be written: a directory
+        #   sitting at the path, a folder the process may not write, a value
+        #   JSON will not generate (invalid UTF-8 in a note)
         def write(data)
           tmp = "#{path}.#{Process.pid}.#{Thread.current.object_id}.tmp"
           File.write(tmp, "#{JSON.pretty_generate(data)}\n")
           File.rename(tmp, path)
+        rescue JSON::GeneratorError, SystemCallError, IOError => e
+          raise Unreadable.new(dir, "cannot be written: #{brief(e)}")
         ensure
           FileUtils.rm_f(tmp) if tmp && File.exist?(tmp)
+        end
+
+        # A parser or generator error's first line, as UTF-8: invalid bytes in
+        # the file used to raise again from `strip` and escape the rescue.
+        def brief(error)
+          error.message.to_s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace).lines.first.to_s.strip
+        end
+
+        def shaped(data)
+          raise Unreadable.new(dir, "is not a JSON object") unless data.is_a?(Hash)
+
+          check_arrays(data)
+          check_objects(data)
+          skeleton.merge(data)
+        end
+
+        # @param data [Hash]
+        # @return [void]
+        # @raise [Unreadable] when a section's type is not what the readers expect
+        def check_arrays(data)
+          ARRAYS.each do |key|
+            next unless data.key?(key)
+
+            value = data[key]
+            raise Unreadable.new(dir, "#{key} is not an array") unless value.is_a?(Array)
+            raise Unreadable.new(dir, "#{key} items must be objects") unless value.all?(Hash)
+          end
+        end
+
+        def check_objects(data)
+          OBJECTS.each do |key|
+            next unless data.key?(key)
+
+            value = data[key]
+            next if value.nil?
+
+            raise Unreadable.new(dir, "#{key} is not an object") unless value.is_a?(Hash)
+          end
         end
 
         # @return [Object] the block's value

@@ -39,6 +39,10 @@ RSpec.describe OpenLanes::Frontmatter do
     expect(body).to eq("Just prose.\n")
   end
 
+  it "refuses a file that is not valid UTF-8" do
+    expect { split("#{"---\ntitle: x\n---\n".b}\xFF") }.to raise_error(OpenLanes::Error, /UTF-8/)
+  end
+
   it "reads frontmatter that is not a mapping as no keys" do
     meta, body = split("---\n- one\n- two\n---\nbody\n")
 

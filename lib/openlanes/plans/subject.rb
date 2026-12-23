@@ -28,7 +28,7 @@ module OpenLanes
       # @return [String, nil] contents, or nil when absent
       def read(name)
         @reads.fetch(name) do
-          @reads[name] = file?(name) ? File.read(File.join(feature.path, name), encoding: "UTF-8") : nil
+          @reads[name] = load(name)
         end
       end
 
@@ -144,6 +144,23 @@ module OpenLanes
         # the one line in the log that says a plan changed state.
         UI.log("moved: #{from} → #{status}", plan: @feature.ordinal.to_s)
         @feature
+      end
+
+      private
+
+      # A file the process cannot read, or one that is not UTF-8, is this
+      # plan's: {Engine::Dispatcher::Containment} steps around it rather than
+      # ending the loop (issue 305).
+      def load(name)
+        path = File.join(feature.path, name)
+        return nil unless File.file?(path)
+
+        text = File.read(path, encoding: "UTF-8")
+        raise OpenLanes::Error, "#{name} is not valid UTF-8" unless text.valid_encoding?
+
+        text
+      rescue SystemCallError, IOError => e
+        raise OpenLanes::Error, "#{name} cannot be read: #{e.message}"
       end
     end
   end

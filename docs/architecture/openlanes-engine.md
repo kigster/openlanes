@@ -43,6 +43,7 @@ classDiagram
   class OpenLanes__Engine__Arbitration__Overtime["Arbitration::Overtime"]
   class OpenLanes__Engine__Arbitration__Retries["Arbitration::Retries"]
   class OpenLanes__Engine__Board["Board"]
+  class OpenLanes__Engine__Breaker["Breaker"]
   class OpenLanes__Engine__Budget["Budget"]
   class OpenLanes__Engine__Budget__Guard["Budget::Guard"]
   class OpenLanes__Engine__CliPause["CliPause"]
@@ -63,6 +64,7 @@ classDiagram
   class OpenLanes__Engine__Dispatcher__Assign__Stalls["Dispatcher::Assign::Stalls"]
   class OpenLanes__Engine__Dispatcher__Assign__Upkeep["Dispatcher::Assign::Upkeep"]
   class OpenLanes__Engine__Dispatcher__Containment["Dispatcher::Containment"]
+  class OpenLanes__Engine__Dispatcher__Containment__Batch["Dispatcher::Containment::Batch"]
   class OpenLanes__Engine__Dispatcher__Controls["Dispatcher::Controls"]
   class OpenLanes__Engine__Dispatcher__Desk["Dispatcher::Desk"]
   class OpenLanes__Engine__Dispatcher__Desk__Budgeting["Dispatcher::Desk::Budgeting"]
@@ -107,6 +109,7 @@ classDiagram
   class OpenLanes__Engine__Dispatcher__Settle__Linger["Dispatcher::Settle::Linger"]
   class OpenLanes__Engine__Dispatcher__Settle__Records["Dispatcher::Settle::Records"]
   class OpenLanes__Engine__Dispatcher__Settle__Replacement["Dispatcher::Settle::Replacement"]
+  class OpenLanes__Engine__Dispatcher__Settle__Shelved["Dispatcher::Settle::Shelved"]
   class OpenLanes__Engine__Dispatcher__Settle__Signing["Dispatcher::Settle::Signing"]
   class OpenLanes__Engine__Dispatcher__Settle__Special["Dispatcher::Settle::Special"]
   class OpenLanes__Engine__Dispatcher__Settle__Stops["Dispatcher::Settle::Stops"]
@@ -161,6 +164,8 @@ classDiagram
   class OpenLanes__Engine__RunWorkflow["RunWorkflow"]
   class OpenLanes__Engine__Runner["Runner"]
   class OpenLanes__Engine__SetAside["SetAside"]
+  class OpenLanes__Engine__SetAside__Shelves["SetAside::Shelves"]
+  class OpenLanes__Engine__SetAside__Watch["SetAside::Watch"]
   class OpenLanes__Engine__StartWorkflow["StartWorkflow"]
   class OpenLanes__Engine__StateFile["StateFile"]
   class OpenLanes__Engine__Steps["Steps"]
@@ -341,6 +346,8 @@ classDiagram
   OpenLanes__Engine__Arbitration__CapNotes ..> OpenLanes__Engine__Verification__Outcome : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__UI : uses
+  OpenLanes__Engine__Breaker ..> OpenLanes__Container : uses
+  OpenLanes__Engine__Breaker ..> OpenLanes__UI : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Config : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Events : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Events__PlanSpend : uses
@@ -420,12 +427,15 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Assign__Upkeep ..> OpenLanes__Plans__StateMachine : uses
   OpenLanes__Engine__Dispatcher__Assign__Upkeep ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Engine__Dispatcher__Assign__Upkeep ..> OpenLanes__UI : uses
+  OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Engine__Breaker : uses
+  OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Engine__Dispatcher__Containment__Batch : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Error : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Live__Unavailable : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Plans__Feature : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Plans__PlanState__Unreadable : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__UI : uses
+  OpenLanes__Engine__Dispatcher__Containment__Batch ..> OpenLanes__Engine__Breaker : uses
   OpenLanes__Engine__Dispatcher__Controls ..> OpenLanes__Execution__Control : uses
   OpenLanes__Engine__Dispatcher__Controls ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__Dispatcher__Desk ..> OpenLanes__Engine : uses
@@ -574,6 +584,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Settle ..> OpenLanes__Engine__Dispatcher__Settle__Linger : uses
   OpenLanes__Engine__Dispatcher__Settle ..> OpenLanes__Engine__Dispatcher__Settle__Records : uses
   OpenLanes__Engine__Dispatcher__Settle ..> OpenLanes__Engine__Dispatcher__Settle__Replacement : uses
+  OpenLanes__Engine__Dispatcher__Settle ..> OpenLanes__Engine__Dispatcher__Settle__Shelved : uses
   OpenLanes__Engine__Dispatcher__Settle ..> OpenLanes__Engine__Dispatcher__Settle__Signing : uses
   OpenLanes__Engine__Dispatcher__Settle ..> OpenLanes__Engine__Dispatcher__Settle__Special : uses
   OpenLanes__Engine__Dispatcher__Settle ..> OpenLanes__Engine__Dispatcher__Settle__Stops : uses
@@ -598,6 +609,8 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Settle__Replacement --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Settle__Replacement ..> OpenLanes__Execution__Control : uses
   OpenLanes__Engine__Dispatcher__Settle__Replacement ..> OpenLanes__UI : uses
+  OpenLanes__Engine__Dispatcher__Settle__Shelved ..> OpenLanes__Engine__Dispatcher__Containment : uses
+  OpenLanes__Engine__Dispatcher__Settle__Shelved --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Settle__Signing --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Settle__Signing ..> OpenLanes__Plans : uses
   OpenLanes__Engine__Dispatcher__Settle__Signing ..> OpenLanes__Plans__Ledger : uses
@@ -688,6 +701,7 @@ classDiagram
   OpenLanes__Engine__Extensions__Round ..> OpenLanes__UI : uses
   OpenLanes__Engine__Finishes ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes__Engine__Finishes ..> OpenLanes__Plans__PlanState : uses
+  OpenLanes__Engine__Finishes ..> OpenLanes__Plans__PlanState__Unreadable : uses
   OpenLanes__Engine__Finishes ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Agents__Names : uses
   OpenLanes__Engine__Merging ..> OpenLanes__Arbitration : uses
@@ -790,6 +804,7 @@ classDiagram
   OpenLanes__Engine__RunWorkflow ..> OpenLanes__Engine__Arbitration : uses
   OpenLanes__Engine__RunWorkflow ..> OpenLanes__Engine__Budget__Guard : uses
   OpenLanes__Engine__RunWorkflow ..> OpenLanes__Engine__Curating : uses
+  OpenLanes__Engine__RunWorkflow ..> OpenLanes__Engine__Dispatcher__Containment : uses
   OpenLanes__Engine__RunWorkflow ..> OpenLanes__Engine__EventJournal : uses
   OpenLanes__Engine__RunWorkflow ..> OpenLanes__Engine__Merging : uses
   OpenLanes__Engine__RunWorkflow ..> OpenLanes__Engine__Narrator : uses
@@ -833,8 +848,10 @@ classDiagram
   OpenLanes__Engine__RunWorkflow ..> OpenLanes__Vcs__SnapshotReads : uses
   OpenLanes__Engine__Runner ..> OpenLanes__Agents__Registry : uses
   OpenLanes__Engine__Runner ..> OpenLanes__Container : uses
+  OpenLanes__Engine__Runner ..> OpenLanes__Engine__Breaker : uses
   OpenLanes__Engine__Runner ..> OpenLanes__Engine__CliPause : uses
   OpenLanes__Engine__Runner ..> OpenLanes__Engine__Dispatcher : uses
+  OpenLanes__Engine__Runner ..> OpenLanes__Engine__Dispatcher__Containment : uses
   OpenLanes__Engine__Runner ..> OpenLanes__Engine__Reviews : uses
   OpenLanes__Engine__Runner ..> OpenLanes__Engine__SetAside : uses
   OpenLanes__Engine__Runner ..> OpenLanes__Error : uses
@@ -853,10 +870,14 @@ classDiagram
   OpenLanes__Engine__Runner ..> OpenLanes__UI : uses
   OpenLanes__Engine__SetAside ..> OpenLanes__Container : uses
   OpenLanes__Engine__SetAside ..> OpenLanes__Engine__Dispatcher__Desk__FailedStarts : uses
+  OpenLanes__Engine__SetAside ..> OpenLanes__Engine__SetAside__Shelves : uses
+  OpenLanes__Engine__SetAside ..> OpenLanes__Engine__SetAside__Watch : uses
   OpenLanes__Engine__SetAside ..> OpenLanes__Plans__Feature : uses
   OpenLanes__Engine__SetAside ..> OpenLanes__Plans__PlanState : uses
-  OpenLanes__Engine__SetAside ..> OpenLanes__Plans__PlanState__Unreadable : uses
   OpenLanes__Engine__SetAside ..> OpenLanes__UI : uses
+  OpenLanes__Engine__SetAside__Watch ..> OpenLanes__Engine__SetAside : uses
+  OpenLanes__Engine__SetAside__Watch ..> OpenLanes__Plans__PlanState : uses
+  OpenLanes__Engine__SetAside__Watch ..> OpenLanes__Plans__PlanState__Unreadable : uses
   OpenLanes__Engine__StartWorkflow ..> OpenLanes__Engine : uses
   OpenLanes__Engine__StartWorkflow ..> OpenLanes__Engine__Dispatcher : uses
   OpenLanes__Engine__StartWorkflow --|> OpenLanes__Engine__RunWorkflow : inherits

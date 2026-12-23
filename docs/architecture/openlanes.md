@@ -42,6 +42,7 @@ classDiagram
   OpenLanes ..> OpenLanes__Plans__GlobalLock : uses
   OpenLanes ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes ..> OpenLanes__Plans__Tree : uses
+  OpenLanes__Frontmatter ..> OpenLanes__Error : uses
   OpenLanes__Launcher ..> OpenLanes__UI : uses
   OpenLanes__Project ..> OpenLanes : uses
   OpenLanes__Project ..> OpenLanes__Error : uses

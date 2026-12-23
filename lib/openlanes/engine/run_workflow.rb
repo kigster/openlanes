@@ -64,7 +64,7 @@ module OpenLanes
         startup_box
 
         started  = UI.monotonic
-        ended    = Curating.snapshot(Plans::Tree.new(dir: @tree.dir, all: true).subjects)
+        ended    = curator_snapshot
         attempts = run(runner, live, web)
         curate(ended)
         promote_memory
@@ -73,6 +73,14 @@ module OpenLanes
       end
 
       private
+
+      # @return [Set<Array(String, Symbol)>]
+      def curator_snapshot
+        Curating.snapshot(Plans::Tree.new(dir: @tree.dir, all: true).subjects)
+      rescue StandardError => e
+        Dispatcher::Containment.died(e)
+        raise
+      end
 
       # @param message [String]
       # @param status [Integer]
@@ -902,7 +910,9 @@ module OpenLanes
         report(runner, attempts, seconds:)
         bombs = runner.halted_by
         bomb_report(bombs)
-        status = failures(attempts).empty? && bombs.empty? ? 0 : 1
+        aside = runner.set_aside.entries
+        tripped = runner.breaker.open?
+        status = failures(attempts).empty? && bombs.empty? && aside.empty? && !tripped ? 0 : 1
         finished = { attempts: attempts.size, failed: failures(attempts).size, seconds: seconds.round(1), exit: status }
         # Literal calls rather than a computed level: a failed run warns.
         status.zero? ? Log.logger.info("run finished", **finished) : Log.logger.warn("run finished", **finished)
@@ -962,12 +972,18 @@ module OpenLanes
         summary << "#{runner.blocked.size} blocked" unless runner.blocked.empty?
         summary << "#{failed.size} failed" unless failed.empty?
 
+        aside = runner.set_aside.entries
+        fault = runner.breaker.entry
         if @dry_run
           warn("Dry run — no agent was invoked.\n#{summary.join(" · ")}\n\nRe-run without --dry-run.")
-        elsif failed.empty?
-          success("#{summary.join(" · ")}#{"\n\nEvery plan is done or deliberately parked." if runner.settled?}")
-        else
+        elsif !failed.empty?
           error("#{summary.join(" · ")}\n\n#{failed.map { |f| "#{f.ordinal} #{f.agent}: #{f.note}" }.join("\n")}")
+        elsif !aside.empty?
+          error("#{summary.join(" · ")}\n\n#{aside.size} plan#{"s" unless aside.size == 1} set aside:\n#{aside.join("\n")}")
+        elsif fault
+          error("#{summary.join(" · ")}\n\nEngine-wide fault: #{fault.reason}; starts were paused, no plan was capped.")
+        else
+          success("#{summary.join(" · ")}#{"\n\nEvery plan is done or deliberately parked." if runner.settled?}")
         end
       end
 

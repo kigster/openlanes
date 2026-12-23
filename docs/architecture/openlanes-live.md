@@ -110,6 +110,8 @@ classDiagram
   class OpenLanes__Live__RunRecord["RunRecord"]
   class OpenLanes__Live__RunState["RunState"]
   class OpenLanes__Live__Session["Session"]
+  class OpenLanes__Live__Session__Board["Session::Board"]
+  <<module>> OpenLanes__Live__Session__Board
   class OpenLanes__Live__Snapshot["Snapshot"]
   class OpenLanes__Live__Stations["Stations"]
   <<module>> OpenLanes__Live__Stations
@@ -335,14 +337,15 @@ classDiagram
   OpenLanes__Live__Session ..> OpenLanes__Live__Node : uses
   OpenLanes__Live__Session ..> OpenLanes__Live__Outage : uses
   OpenLanes__Live__Session ..> OpenLanes__Live__OutageReport : uses
-  OpenLanes__Live__Session ..> OpenLanes__Live__Publisher : uses
   OpenLanes__Live__Session ..> OpenLanes__Live__Repo : uses
   OpenLanes__Live__Session ..> OpenLanes__Live__RunRecord : uses
   OpenLanes__Live__Session ..> OpenLanes__Live__RunState : uses
+  OpenLanes__Live__Session ..|> OpenLanes__Live__Session__Board : includes
   OpenLanes__Live__Session ..> OpenLanes__Live__Store : uses
   OpenLanes__Live__Session ..> OpenLanes__Live__Unavailable : uses
   OpenLanes__Live__Session ..> OpenLanes__Slack : uses
   OpenLanes__Live__Session ..> OpenLanes__UI : uses
+  OpenLanes__Live__Session__Board ..> OpenLanes__Live__Publisher : uses
   OpenLanes__Live__Snapshot ..> OpenLanes__Adapters : uses
   OpenLanes__Live__Snapshot ..> OpenLanes__Adapters__Availability : uses
   OpenLanes__Live__Snapshot ..> OpenLanes__Arbitration : uses

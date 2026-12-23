@@ -166,6 +166,7 @@ classDiagram
   OpenLanes__Lifecycle__Resync__Prs ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Lifecycle__Resync__Prs ..> OpenLanes__UI : uses
   OpenLanes__Lifecycle__Rewiring ..> OpenLanes : uses
+  OpenLanes__Lifecycle__Rewiring ..> OpenLanes__Error : uses
   OpenLanes__Lifecycle__Rewiring ..> OpenLanes__Frontmatter : uses
   OpenLanes__Lifecycle__Rewiring ..> OpenLanes__Plans__Dependencies : uses
   OpenLanes__Lifecycle__Rewiring ..> OpenLanes__Plans__Spec : uses

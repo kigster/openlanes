@@ -25,7 +25,7 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Containment, :tree do
       expect(attempt { :started }).to eq(:started)
     end
 
-    it "answers nil for a plan that raised, sets it aside and ends its pass" do
+    it "answers nil for a plan that raised, and sets it aside" do
       result = attempt(OpenLanes::Error.new("could not create a worktree\nwith more below"))
 
       aggregate_failures do
@@ -36,14 +36,44 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Containment, :tree do
     end
 
     it "logs it as an error, with the plan, the class and where it came from" do
-      attempt(Errno::ENOSPC.new("state.json"))
+      attempt(OpenLanes::Error.new("could not create a worktree\nwith more below"))
       message, fields = logged.last
 
       aggregate_failures do
-        expect(message).to start_with("set aside after an error: start failed: No space left on device").and end_with("tried again in 30s")
-        expect(fields).to include(level: :error, plan: "001.00", error: "Errno::ENOSPC", agent: nil)
+        expect(message).to start_with("set aside after an error: start failed: could not create a worktree").and end_with("tried again in 30s")
+        expect(fields).to include(level: :error, plan: "001.00", error: "OpenLanes::Error", agent: nil)
         expect(fields[:backtrace].first).to include(__FILE__)
       end
+    end
+
+    it "trips the breaker for a full disk, without capping the plan" do
+      attempt(Errno::ENOSPC.new("state.json"))
+
+      aggregate_failures do
+        expect(runner.breaker).to be_open
+        expect(runner.set_aside.entries).to be_empty
+        expect(logged.map(&:first).grep(/engine-wide fault/).first).to include("Errno::ENOSPC")
+      end
+    end
+
+    it "contains a JSON generator error, as when a note is not valid UTF-8" do
+      attempt(JSON::GeneratorError.new("invalid utf-8"))
+
+      expect(runner.set_aside.holds?(plan)).to be(true)
+    end
+
+    it "clears the breaker once a start succeeds" do
+      runner.breaker.trip(Errno::ENOSPC.new("disk"), %w[001.00])
+      attempt { true }
+
+      expect(runner.breaker).not_to be_open
+    end
+
+    it "does not clear the breaker when the start did not happen" do
+      runner.breaker.trip(Errno::ENOSPC.new("disk"), %w[001.00])
+      attempt { false }
+
+      expect(runner.breaker).to be_open
     end
 
     it "does not work a plan that is already set aside" do
@@ -91,6 +121,24 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Containment, :tree do
 
     it "lets a lost Redis through, which is the whole run's and has its own handler" do
       expect { attempt(OpenLanes::Live::Unavailable.new("redis is gone")) }.to raise_error(OpenLanes::Live::Unavailable)
+    end
+
+    it "trips the breaker when the same error hits two plans in one pass, without capping either" do
+      building("002.00", "second")
+      other = tree.reload.subjects.find { it.feature.ordinal.to_s == "002.00" }
+      containment.begin_pass
+      [plan, other].each do |subject|
+        containment.plan(subject, during: "start") do
+          raise OpenLanes::Error, "could not create a worktree for kig/#{subject.feature.ordinal} at /tmp/x"
+        end
+      end
+      containment.end_pass
+
+      aggregate_failures do
+        expect(runner.breaker).to be_open
+        expect(runner.set_aside.entries).to be_empty
+        expect(logged.map(&:first).grep(/engine-wide fault/)).not_to be_empty
+      end
     end
   end
 

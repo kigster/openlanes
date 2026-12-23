@@ -50,6 +50,23 @@ module OpenLanes
         @unreadable = {}
         @held = {}
         @tries = Hash.new(0)
+        @memo = nil
+        @shelves = Shelves.new
+      end
+
+      # Drop entries whose folders are no longer in the tree (deleted or
+      # archived), and remember this tick's answers so {Runner#in_scope?}
+      # does not `stat` the same file a dozen times. A stale pre-rename path
+      # is not a reason to drop: {#keep} keys by ordinal, and a missing
+      # folder at that stale path is still the rename race {#look} already
+      # refuses to treat as repaired.
+      #
+      # @param subjects [Array<OpenLanes::Plans::Subject>] the tree's plans
+      #   right now, including those this register holds
+      # @return [void]
+      def begin_tick(subjects)
+        @memo = {}
+        keep(subjects.map { it.feature.ordinal.to_s })
       end
 
       # Whether the plan is stepped around right now. Looks at the plan's
@@ -59,7 +76,14 @@ module OpenLanes
       # @param subject [OpenLanes::Plans::Subject] as the tree has it now: a
       #   copy from before a rename names a folder that is gone
       # @return [Boolean]
-      def holds?(subject) = check(subject.feature.ordinal.to_s, subject.feature.path.to_s)
+      def holds?(subject)
+        ordinal = subject.feature.ordinal.to_s
+        return @memo[ordinal] if @memo&.key?(ordinal)
+
+        held = check(ordinal, subject.feature.path.to_s)
+        @memo[ordinal] = held if @memo
+        held
+      end
 
       # @param dir [String] a plan folder
       # @return [Boolean] whether that folder's `state.json` is why its plan
@@ -107,7 +131,42 @@ module OpenLanes
         end
       end
 
+      # @return [Array<String>] ordinals currently set aside
+      def ordinals = entries.map(&:ordinal)
+
+      # A round that ended while the plan was unreadable, to close once the
+      # file reads again: {Dispatcher::Settle#shelve} cannot write
+      # `handed_back` into a file it cannot parse.
+      #
+      # @param ordinal [#to_s]
+      # @param agent [String]
+      # @param round [Integer]
+      # @return [void]
+      def remember_shelf(ordinal, agent, round)
+        @mutex.synchronize { @shelves.remember(ordinal, agent, round) }
+      end
+
+      # @param ordinal [#to_s]
+      # @return [Array<Hash>] shelves for a plan that is readable again
+      def take_shelves(ordinal)
+        @mutex.synchronize { @shelves.take(ordinal) }
+      end
+
       private
+
+      # @param live [Array<String>] ordinals still in the tree
+      def keep(live)
+        present = live.to_h { [it, true] }
+        @mutex.synchronize do
+          gone = (@unreadable.keys + @held.keys + @tries.keys + @shelves.ordinals).uniq.reject { present.key?(it) }
+          gone.each do |ordinal|
+            @unreadable.delete(ordinal)
+            @held.delete(ordinal)
+            @tries.delete(ordinal)
+          end
+          @shelves.prune(present)
+        end
+      end
 
       def check(ordinal, dir)
         news = nil
@@ -126,37 +185,7 @@ module OpenLanes
       # whose real folder is unreadable back in play for a tick.
       #
       # @return [Entry, Symbol, nil] what changed: the new entry, `:repaired`, or nothing
-      def look(ordinal, dir)
-        return nil unless File.directory?(dir)
-
-        print = fingerprint(dir)
-        seen = @unreadable[ordinal]
-        return nil if seen && seen[:print] == print
-
-        entry = verdict(ordinal, dir)
-        @unreadable[ordinal] = { print:, entry: }
-        entry || (:repaired if seen && seen[:entry])
-      end
-
-      # @return [Entry, nil] nil for a file that reads
-      def verdict(ordinal, dir)
-        Plans::PlanState.for(dir).read
-        nil
-      rescue Plans::PlanState::Unreadable => e
-        Entry.new(ordinal:, reason: e.reason, remedy: REPAIR, retry_at: nil)
-      end
-
-      # What changes whenever the file does: {Plans::PlanState::Document}
-      # renames a new file over the old one, and an editor or `git checkout`
-      # moves its time or its size.
-      #
-      # @return [Array, nil] nil when there is no file to stat
-      def fingerprint(dir)
-        stat = File.stat(File.join(dir, Plans::PlanState::FILENAME))
-        [stat.ino, stat.size, stat.mtime.to_r]
-      rescue SystemCallError
-        nil
-      end
+      def look(ordinal, dir) = Watch.look(@unreadable, ordinal, dir)
 
       # Outside the lock, since a log tap may itself ask what is in scope.
       def say(ordinal, news)

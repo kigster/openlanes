@@ -3,8 +3,10 @@
 module OpenLanes
   module Plans
     class PlanState
-      # A `state.json` that is there and cannot be read or parsed: conflict
-      # markers a rebase left, a hand edit, a file the process may not open.
+      # A `state.json` that is there and cannot be read, parsed, written, or
+      # whose JSON is the wrong shape: conflict markers a rebase left, a hand
+      # edit (`{"stages": null}`), a directory sitting at the path, a file
+      # the process may not open or write.
       #
       # It names its plan folder, which a bare {OpenLanes::Error} did not: the
       # engine's loop could not tell which plan to step around, so one bad

@@ -6,16 +6,25 @@ require "psych"
 module OpenLanes
   module Engine
     class Dispatcher
-      # The loop's one exception barrier (issue 305). `Dispatcher#run` and
+      # The loop's exception barrier (issue 305). `Dispatcher#run` and
       # `#tick` had none, so one plan that raised ended the engine; the
       # supervisor started it again into the same raise, gave up on the third
       # crash, and the page stayed up with no engine behind it.
       #
-      # Every rescue the loop has is here, and each stretch of work that is
-      # about one plan runs inside {#plan}: recovery at engine start, the pick
-      # of an agent for it, and its start. What is raised there is that
-      # plan's: it is logged with where it came from, the plan is set aside
-      # ({SetAside}), and the caller gets nil and goes on to the next plan.
+      # Each stretch of work that is about one plan runs inside {#plan}:
+      # recovery at engine start, the pick of an agent for it, its start,
+      # quota/rounds checks, lock-file reads, and settling a round. What is
+      # raised there is that plan's: it is logged with where it came from,
+      # the plan is set aside ({SetAside}), and the caller gets nil and goes
+      # on to the next plan. The same error on several plans in one pass, or
+      # a fault no plan can put right (a full disk), trips {Breaker} instead:
+      # starts pause globally, and no plan is capped.
+      #
+      # {Live::Snapshot#readable} and {Curating.curator_stages} also rescue
+      # {Plans::PlanState::Unreadable}, on the read path only: they turn one
+      # unreadable file into an empty answer so a snapshot or the curator's
+      # pre-run look cannot kill the process. They do not set a plan aside;
+      # this class does.
       #
       # Only what a plan's files, checkout or locks can do wrong is contained
       # ({CONTAINED}). A `NoMethodError` or a `TypeError` is the engine's own
@@ -25,8 +34,9 @@ module OpenLanes
       class Containment
         # What one plan can do wrong without the engine being wrong: a file
         # that does not parse, a checkout git will not make, a path that
-        # cannot be read or written.
-        CONTAINED = [OpenLanes::Error, SystemCallError, IOError, JSON::ParserError, Psych::SyntaxError].freeze
+        # cannot be read or written, JSON that cannot be generated.
+        CONTAINED = [OpenLanes::Error, SystemCallError, IOError, JSON::ParserError, JSON::GeneratorError,
+                     Psych::SyntaxError, EncodingError].freeze
 
         # About the whole run, not one plan, and each has a handler of its
         # own above the loop: Redis gone (W32) pauses every start.
@@ -35,14 +45,24 @@ module OpenLanes
         # How much of a backtrace goes in the log with a contained error.
         FRAMES = 12
 
+        # @param error [StandardError]
+        # @return [void]
+        def self.died(error)
+          UI.log("engine loop died: #{error.class}: #{error.message.to_s.lines.first.to_s.strip}",
+            level:     :fatal,
+            backtrace: error.backtrace)
+        end
+
         # @param desk [Desk]
         def initialize(desk)
           @desk = desk
           @said = {}
+          @batch = Batch.new
         end
 
         # Work that is about one plan. A plan already set aside is not
-        # worked; one that raises is set aside.
+        # worked; one that raises is set aside, or counted toward {Breaker}
+        # when the pass is batched.
         #
         # @param subject [OpenLanes::Plans::Subject] as the tree has it now
         # @param during [String] what was being done, for the log
@@ -56,13 +76,27 @@ module OpenLanes
         def plan(subject, during:, agent: nil, hold: true)
           return nil if set_aside.holds?(subject)
 
-          yield
+          result = yield
+          breaker.clear if during == "start" && result == true
+          result
         rescue *NOT_A_PLANS
           raise
         rescue *CONTAINED => e
-          contained(subject, e, { during:, agent:, hold: })
+          note_fault(subject, e, { during:, agent:, hold: })
           nil
         end
+
+        # Start collecting faults until {#end_pass}: the same error on
+        # several plans is one engine-wide fault, not each plan's.
+        #
+        # @return [void]
+        def begin_pass = @batch.start
+
+        # Pin each lone fault, or trip {Breaker} when the same one hit
+        # several plans, or was wide on its own.
+        #
+        # @return [void]
+        def end_pass = resolve_pass
 
         # One part of a tick. A step that reads a plan between the moment its
         # `state.json` went bad and the next look at it meets
@@ -95,13 +129,34 @@ module OpenLanes
         #
         # @param error [StandardError]
         # @return [void]
-        def died(error)
-          UI.log("engine loop died: #{error.class}: #{brief(error)}", level: :fatal, backtrace: error.backtrace)
-        end
+        def died(error) = self.class.died(error)
 
         private
 
         def set_aside = @desk.runner.set_aside
+        def breaker = @desk.runner.breaker
+
+        def note_fault(subject, error, about)
+          ordinal = subject.feature.ordinal.to_s
+          @desk.refusals << ordinal
+          if @batch.open?
+            @batch.add({ subject:, error:, about: })
+          elsif Breaker.wide?(error)
+            breaker.trip(error, [ordinal])
+          else
+            contained(subject, error, about)
+          end
+        end
+
+        def resolve_pass
+          @batch.groups.each_value do |hits|
+            next hits.each { contained(it[:subject], it[:error], it[:about]) } unless shared?(hits)
+
+            breaker.trip(hits.first[:error], hits.map { it[:subject].feature.ordinal.to_s })
+          end
+        end
+
+        def shared?(hits) = hits.size >= 2 || hits.any? { Breaker.wide?(it[:error]) }
 
         # @param about [Hash] what {#plan} was told: `during`, `agent`, `hold`
         def contained(subject, error, about)
@@ -110,8 +165,6 @@ module OpenLanes
           entry = set_aside.hold(subject, reason) if about[:hold]
           failed_start(subject, about[:agent], error) if about[:agent]
           UI.log(told(reason, entry), **fields(ordinal, about[:agent], error))
-          # This pass is over for the plan, whatever the register says.
-          @desk.refusals << ordinal
         end
 
         # @param entry [SetAside::Entry, nil] nil for a plan left in play
