@@ -10,7 +10,7 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
     described_class.new(root: repo_root,
       publisher: OpenLanes::Vcs::Publisher.new(root: repo_root, dry_run: false),
       github:,
-      outcomes: OpenLanes::Engine::PrOutcomes.new(tree_dir: plans_root, agents:),
+      outcomes:,
       agents:,
       review:,
       coverage_gate: gate,
@@ -23,6 +23,7 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
   let(:github) { OpenLanes::Vcs::GitHub.new }
   let(:now) { Time.now }
   let(:review) { OpenLanes::Vcs::Review.new(github: OpenLanes::Vcs::GitHub.new) }
+  let(:outcomes) { OpenLanes::Engine::PrOutcomes.new(tree_dir: plans_root, agents:) }
 
   let(:agents) { OpenLanes::Agents::Registry.new }
   let(:arbitration) { instance_double(OpenLanes::Engine::Arbitration, call: nil) }
@@ -109,6 +110,31 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
         expect(result).to have_attributes(kind: :rejected, to: :blocked)
         expect(plan.status.key).to eq(:blocked)
         expect(plan.read("blocked.md")).to include("## B1", "(Recommended)")
+      end
+    end
+
+    # A refused `go` blocked the plan; a person answering that starts
+    # builders again. Those visits mean the go was never the last chance.
+    it "does not treat a refused go as a last chance once builders have run after it" do
+      OpenLanes::Plans::PlanState.for(plan.feature.path)
+                                 .rule!(kind: "cap",
+                                   pr: 1,
+                                   round: 1,
+                                   outcome: "go",
+                                   findings: {},
+                                   winner: nil,
+                                   reason: "minor only",
+                                   trigger: "cap",
+                                   at: now - 60)
+      OpenLanes::Plans::PlanState.for(plan.feature.path)
+                                 .stage!(agent: "backend-coder", round: 1, status: "Completed", started_at: now.iso8601)
+      OpenLanes::Plans::PlanState.for(plan.feature.path).sign!(agent: "verifier", round: 1, status: "Completed", note: "rejected")
+      result = outcome.reject(checkout:, plan:, pull: pr, round:)
+
+      aggregate_failures do
+        expect(result).to have_attributes(kind: :rejected, to: :rejected)
+        expect(result.note).not_to include("the last verification after a go ruling failed")
+        expect(plan.status.key).to eq(:rejected)
       end
     end
 
@@ -609,6 +635,16 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
       before do
         allow(gate).to receive(:call).and_return(unconfigured)
         edit_gh { it["prs"]["1"]["checks"] = [{ "name" => "ci", "state" => "SUCCESS", "bucket" => "pass" }] }
+      end
+
+      it "signs nothing when the folder cannot go back" do
+        allow(outcomes).to receive(:apply).and_return(nil)
+        allow(OpenLanes::Arbitration).to receive(:send_back!).and_call_original
+
+        outcome.settle(checkout:, plan:, pull: pr, round:)
+
+        expect(OpenLanes::Arbitration).not_to have_received(:send_back!)
+        expect(plan.status.key).to eq(:verifying)
       end
 
       it "sends the pull request back to backend-coder with the section to write, in both shapes" do

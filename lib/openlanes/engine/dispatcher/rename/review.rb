@@ -27,20 +27,29 @@ module OpenLanes
           # @param round [Completed]
           # @return [OpenLanes::Engine::Runner::Attempt]
           def call(round)
-            base = round.base
             decision, refused = decided(round)
-            return unvoted(round.job, base) unless decision
-            # Reviewers still to speak, or CI still to answer ({Held}): the
-            # plan stays 👀 either way, and this reviewer is done.
-            return base.with(status: "Completed", note: "#{base.note}; #{decision.note}") if decision.pending? || decision.held?
-            return reopened(round, decision) if decision.reopened?
+            return unvoted(round.job, round.base) unless decision
 
-            attempt = @advance.call(round.with(base: base.with(note: "#{base.note}; #{decision.note}")), decision.target)
-            sent_back(round, refused) if refused&.match?(RED) && attempt.to == :rejected
-            attempt
+            staying(round, decision) || advanced(round, decision, refused)
           end
 
           private
+
+          # Reviewers still to speak, or CI still to answer ({Held}): the
+          # plan stays 👀 either way, and this reviewer is done. A head
+          # nobody read is opened again.
+          def staying(round, decision)
+            return reopened(round, decision) if decision.reopened?
+            return unless decision.pending? || decision.held?
+
+            round.base.with(status: "Completed", note: "#{round.base.note}; #{decision.note}")
+          end
+
+          def advanced(round, decision, refused)
+            attempt = @advance.call(round.with(base: round.base.with(note: "#{round.base.note}; #{decision.note}")), decision.target)
+            sent_back(round, refused) if refused&.match?(RED) && attempt.to == :rejected
+            attempt
+          end
 
           # The last reviewer signed a head an earlier one never read.
           def reopened(round, decision)

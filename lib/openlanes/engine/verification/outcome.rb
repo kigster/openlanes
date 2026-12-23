@@ -585,13 +585,27 @@ module OpenLanes
 
         # The first rejection after a `cap/go` ruling (M8): the
         # arbitrator already gave the plan its last chance, so it goes to a
-        # person rather than back to the builders.
+        # person rather than back to the builders. A `go` that could not be
+        # carried out (the passing label was refused) blocked the plan
+        # instead; builders who run after that are a person's send-back, not
+        # the last chance, and must not trip this.
         #
         # @return [Boolean]
         def after_go?(plan, count)
           return false unless count == 1
 
-          Plans::PlanState.for(plan.feature.path).rulings.select { it["kind"] == "cap" }.last&.fetch("outcome", nil) == "go"
+          state = Plans::PlanState.for(plan.feature.path)
+          last = state.rulings.select { it["kind"] == "cap" }.last
+          return false unless last&.fetch("outcome", nil) == "go"
+
+          since = Time.iso8601(last["at"])
+          builders = @agents.all.select { it.phase.to_s == "build" }.map(&:name)
+          state.stages.none? do |stage|
+            next false unless builders.include?(stage["agent"])
+
+            at = stage["started_at"] || stage["finished_at"] or next false
+            Time.iso8601(at) > since
+          end
         end
 
         # @return [Boolean] whether the plan reached ⭕️

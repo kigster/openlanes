@@ -506,10 +506,12 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Rename__Advance ..> OpenLanes__Plans : uses
   OpenLanes__Engine__Dispatcher__Rename__Advance ..> OpenLanes__Plans__Ledger : uses
   OpenLanes__Engine__Dispatcher__Rename__Approval --|> OpenLanes__Engine__Dispatcher__Step : inherits
+  OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Engine__Dispatcher__Rename__Held__Notes : uses
   OpenLanes__Engine__Dispatcher__Rename__Held --|> OpenLanes__Engine__Dispatcher__Step : inherits
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Engine__Steps__Interval : uses
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Error : uses
+  OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Plans__StateMachine__Refused : uses
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__UI : uses
   OpenLanes__Engine__Dispatcher__Rename__Held ..> OpenLanes__Vcs__CiWatch : uses
   OpenLanes__Engine__Dispatcher__Rename__Held__Notes ..> OpenLanes__Config : uses

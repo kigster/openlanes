@@ -283,19 +283,21 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :fake_gh, :tree do
       end
     end
 
-    # A review that finished before CI did is not a rejection of anything:
-    # at a cap of 1 one reviewer start reached the arbitrator.
+    # A review that finished before CI did is held, not refused: the plan
+    # stays 👀 until CI answers (#313). Counting it, or bouncing it to the
+    # fixer, started the reviewer again with nothing to fix; `calls.first(3)`
+    # hid the tail of that loop.
     context "when CI is still pending" do
       let(:cap) { 1 }
-      let(:notes) { { "staff-reviewer" => %w[great great], "fixer" => [nil] } }
+      let(:notes) { { "staff-reviewer" => Array.new(8, "great"), "fixer" => Array.new(8) } }
 
       before do
         edit_gh { |gh| gh["prs"]["7"]["checks"] = [{ "name" => "ci", "bucket" => "pending", "state" => "PENDING" }] }
-        run_on
+        run_on(12)
       end
 
-      it "sends the plan back uncounted, and asks no arbitrator" do
-        expect([calls.first(3), count, asked]).to eq([%w[staff-reviewer fixer staff-reviewer], 0, []])
+      it "holds the review, counts nothing, and starts nobody again" do
+        expect([calls, count, asked, plan.status.key]).to eq([%w[staff-reviewer], 0, [], :in_review])
       end
     end
 

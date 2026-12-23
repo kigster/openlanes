@@ -111,6 +111,7 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
     before do
       stub_const("#{described_class}::PACE", 0)
       allow(reviews).to receive(:conclude).and_return(rejected)
+      allow(OpenLanes::Arbitration).to receive(:send_back!).and_call_original
     end
 
     # 🟡 has no edge to 🔴, as a folder missing what 🔴 requires has none.
@@ -120,6 +121,7 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
       aggregate_failures do
         expect(OpenLanes::UI).to have_received(:log).with(stuck, level: :warn, plan: "001.00")
         expect(tree.reload.subjects.first.status.key).to eq(:building)
+        expect(OpenLanes::Arbitration).not_to have_received(:send_back!)
       end
     end
 
@@ -132,6 +134,7 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
         expect(reviews).to have_received(:conclude).once
         expect(OpenLanes::UI).to have_received(:log).with(stuck, level: :warn, plan: "001.00").once
         expect(desk.verifying).to eq("001.00" => stuck)
+        expect(OpenLanes::Arbitration).not_to have_received(:send_back!)
       end
     end
 
@@ -151,6 +154,8 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename::Held, :tree do
           expect(reviews).to have_received(:conclude).twice
           expect(parked.status.key).to eq(:rejected)
           expect(OpenLanes::UI).to have_received(:log).with("review review-approved; rejected: #7 CI is red; sent back", plan: "002.00")
+          expect(OpenLanes::Arbitration).to have_received(:send_back!).once
+          expect(OpenLanes::Arbitration.counter(agents: OpenLanes::Agents::Registry.new).call(parked)).to eq(1)
         end
       end
     end

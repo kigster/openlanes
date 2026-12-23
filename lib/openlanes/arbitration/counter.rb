@@ -98,6 +98,12 @@ module OpenLanes
       # line. Every other line that counts (verifier's, the harness's own,
       # one from before verdicts were recorded) is a rejection by itself.
       #
+      # A pre-upgrade line with the same agent, round and note as a later
+      # staged round is dropped with that stage: telling them apart by time
+      # double-counted every round whose ledger was signed with a clock
+      # behind `started_at`. Left as is; it only undercounts plans that
+      # span the upgrade.
+      #
       # @param plan [OpenLanes::Plans::Subject]
       # @return [Array<Rejection>] oldest first
       def judged(plan)

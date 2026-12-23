@@ -8,10 +8,12 @@
 RSpec.describe OpenLanes::Engine::Merging, :fake_gh, :tree do
   subject(:merging) do
     described_class.new(github:,
-      outcomes: OpenLanes::Engine::PrOutcomes.new(tree_dir: plans_root, agents: OpenLanes::Agents::Registry.new),
+      outcomes:,
       merge_by: -> { :auto },
       clock:    -> { Time.now })
   end
+
+  let(:outcomes) { OpenLanes::Engine::PrOutcomes.new(tree_dir: plans_root, agents: OpenLanes::Agents::Registry.new) }
 
   let(:github) do
     Class.new(OpenLanes::Vcs::GitHub) do
@@ -56,6 +58,16 @@ RSpec.describe OpenLanes::Engine::Merging, :fake_gh, :tree do
   context "when GitHub takes the label" do
     it "sends the plan back, counted once" do
       expect([plan.status.key, count]).to eq([:rejected, 1])
+    end
+  end
+
+  # The send-back is signed only once the folder moved. GitHub taking the
+  # label is not enough: a move the machine refuses must not count.
+  context "when the folder cannot go back" do
+    let(:outcomes) { instance_double(OpenLanes::Engine::PrOutcomes, apply: nil) }
+
+    it "signs nothing" do
+      expect([plan.status.key, count]).to eq([:completed, 0])
     end
   end
 
