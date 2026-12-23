@@ -18,6 +18,7 @@ classDiagram
   class OpenLanes__Evals["OpenLanes::Evals"]
   class OpenLanes__Events["OpenLanes::Events"]
   class OpenLanes__Execution["OpenLanes::Execution"]
+  class OpenLanes__Generate["OpenLanes::Generate"]
   class OpenLanes__Lifecycle["OpenLanes::Lifecycle"]
   class OpenLanes__Linear["OpenLanes::Linear"]
   class OpenLanes__Live["OpenLanes::Live"]
@@ -64,9 +65,9 @@ classDiagram
   OpenLanes__Arbitration ..> OpenLanes__Agents : 3
   OpenLanes__Arbitration ..> OpenLanes__Plans : 12
   OpenLanes__Arbitration ..> OpenLanes__Vcs : 2
-  OpenLanes__CLI ..> OpenLanes : 32
+  OpenLanes__CLI ..> OpenLanes : 33
   OpenLanes__CLI ..> OpenLanes__Adapters : 3
-  OpenLanes__CLI ..> OpenLanes__Agents : 13
+  OpenLanes__CLI ..> OpenLanes__Agents : 14
   OpenLanes__CLI ..> OpenLanes__Apps : 5
   OpenLanes__CLI ..> OpenLanes__Config : 7
   OpenLanes__CLI ..> OpenLanes__Container : 1
@@ -75,6 +76,7 @@ classDiagram
   OpenLanes__CLI ..> OpenLanes__Evals : 4
   OpenLanes__CLI ..> OpenLanes__Events : 2
   OpenLanes__CLI ..> OpenLanes__Execution : 1
+  OpenLanes__CLI ..> OpenLanes__Generate : 2
   OpenLanes__CLI ..> OpenLanes__Lifecycle : 7
   OpenLanes__CLI ..> OpenLanes__Linear : 5
   OpenLanes__CLI ..> OpenLanes__Live : 15
@@ -145,6 +147,11 @@ classDiagram
   OpenLanes__Execution ..> OpenLanes__Supervision : 1
   OpenLanes__Execution ..> OpenLanes__UI : 11
   OpenLanes__Execution ..> OpenLanes__Vcs : 3
+  OpenLanes__Generate ..> OpenLanes : 3
+  OpenLanes__Generate ..> OpenLanes__Container : 2
+  OpenLanes__Generate ..> OpenLanes__Lifecycle : 1
+  OpenLanes__Generate ..> OpenLanes__Linear : 2
+  OpenLanes__Generate ..> OpenLanes__UI : 2
   OpenLanes__Lifecycle ..> OpenLanes : 23
   OpenLanes__Lifecycle ..> OpenLanes__Adapters : 1
   OpenLanes__Lifecycle ..> OpenLanes__Agents : 5
@@ -245,6 +252,7 @@ classDiagram
 - [OpenLanes::Evals](openlanes-evals.md)
 - [OpenLanes::Events](openlanes-events.md)
 - [OpenLanes::Execution](openlanes-execution.md)
+- [OpenLanes::Generate](openlanes-generate.md)
 - [OpenLanes::Lifecycle](openlanes-lifecycle.md)
 - [OpenLanes::Linear](openlanes-linear.md)
 - [OpenLanes::Live](openlanes-live.md)
