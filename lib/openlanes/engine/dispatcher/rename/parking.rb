@@ -43,19 +43,14 @@ module OpenLanes
             return if subject.machine.may?(target)
             return unless Plans::StateMachine.edge?(subject.status.key, target)
 
-            restore = write_question(subject, entry)
-            return if subject.machine.may?(target)
-
-            restore.call
-            subject.reread!
+            write_question(subject, entry)
           end
 
           def write_question(subject, entry)
             path = File.join(subject.feature.path, "blocked.md")
-            before = File.exist?(path) ? File.read(path) : nil
-            File.write(path, question_body(entry, before.to_s))
+            existing = File.exist?(path) ? File.read(path) : ""
+            File.write(path, question_body(entry, existing))
             subject.reread!
-            -> { before ? File.write(path, before) : FileUtils.rm_f(path) }
           end
 
           def question_body(entry, existing)

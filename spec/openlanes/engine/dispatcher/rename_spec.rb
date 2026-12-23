@@ -77,6 +77,32 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Rename, :tree do
     end
   end
 
+  it "puts the signature note on the B1 it writes" do
+    parked = rename.park(job_for(plan, coder), base_attempt, entry(note: "technical"))
+    body = File.read(File.join(tree.reload.find("001.00").feature.path, "blocked.md"))
+
+    aggregate_failures do
+      expect(parked.to).to eq(:blocked)
+      expect(body).to include("(technical)")
+    end
+  end
+
+  it "parks a product note at 🛑" do
+    parked = rename.park(job_for(plan, coder), base_attempt, entry(note: "product"))
+    path = tree.reload.find("001.00").feature.path
+
+    aggregate_failures do
+      expect(parked.to).to eq(:product_blocked)
+      expect(File.basename(path)).to include("🛑")
+    end
+  end
+
+  it "reports when the plan folder has vanished" do
+    FileUtils.rm_rf(plan.feature.path)
+    parked = rename.park(job_for(plan, coder), base_attempt, entry)
+    expect(parked).to have_attributes(ok: false, note: "plan folder vanished")
+  end
+
   context "when the state cannot become ⭕" do
     let(:reviewer) { agents.find("staff-reviewer") }
     let(:reviewed) do
