@@ -61,6 +61,9 @@ export function renderFrontmatter(yaml: string): string {
 export function renderMarkdown(text: string): string {
   const html = markdown.parse(text, { async: false });
   const fragment = DOMPurify.sanitize(html, SANITIZE);
+  // RETURN_DOM_FRAGMENT is typed `| null` from DOMPurify 3.5: `_initDocument` yields no body for
+  // some unparseable input (malformed XHTML), and then sanitize returns null, not an empty fragment.
+  if (!fragment) return "";
   declass(fragment);
   for (const a of fragment.querySelectorAll("a")) {
     a.target = "_blank";

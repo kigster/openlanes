@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import DOMPurify from "dompurify";
 import { renderFrontmatter, renderMarkdown } from "./markdown";
 
 const html = (text: string) => {
@@ -64,6 +65,14 @@ describe("renderMarkdown", () => {
     const out = html("- [x] done\n- [ ] to do\n");
     expect(out.querySelector("input")).toBeNull();
     expect([...out.querySelectorAll("li")].map((li) => li.textContent?.trim())).toEqual(["\u2611 done", "\u2610 to do"]);
+  });
+
+  it("renders nothing when the sanitizer cannot produce a fragment", () => {
+    // sanitize is overloaded; only RETURN_DOM_FRAGMENT returns null, so the mock goes through unknown.
+    const sanitize = vi.spyOn(DOMPurify, "sanitize");
+    sanitize.mockImplementationOnce((() => null) as unknown as typeof DOMPurify.sanitize);
+    expect(renderMarkdown("hello")).toBe("");
+    sanitize.mockRestore();
   });
 });
 
