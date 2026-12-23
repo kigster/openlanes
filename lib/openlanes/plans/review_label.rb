@@ -140,8 +140,9 @@ module OpenLanes
       # The two assessments that sit beside a verdict.
       FAMILIES = [RISK, OPSEC].freeze
 
-      # The three labels the engine may merge a green pull request on. Any
-      # other combination waits for a person.
+      # The three labels the engine may merge a green pull request on. Each
+      # must be the only member of its family on the pull request. Any other
+      # combination waits for a person.
       MERGEABLE = [APPROVED, RISK_LOW, OPSEC_APPROVED].freeze
 
       # Every label {Vcs::LabelSync} creates and recolours when a run starts.
@@ -185,8 +186,14 @@ module OpenLanes
         def settable = names + FAMILIES.flatten.map(&:name)
 
         # @param labels [Array<String>] what a pull request carries
-        # @return [Array<String>] the names of {MERGEABLE} it lacks
-        def unmergeable(labels) = MERGEABLE.map(&:name) - labels.map(&:to_s)
+        # @return [Array<String>] {MERGEABLE} names it lacks, or that sit beside another of their family
+        def unmergeable(labels)
+          MERGEABLE.filter_map { |n| n.name if ((FAMILIES.find { it.include?(n) } || [n]).map(&:name) & labels.map(&:to_s)) != [n.name] }
+        end
+
+        # @param labels [Array<String>] what a pull request carries
+        # @return [Array<String>] a {FAMILIES} group when more than one of it is present
+        def contradictory(labels) = FAMILIES.flat_map { |f| (n = f.map(&:name) & labels.map(&:to_s)).size > 1 ? n : [] }
 
         # @return [Array<ReviewLabel>] the verdicts refused while CI is red
         def passing = ALL.select(&:passing?)
