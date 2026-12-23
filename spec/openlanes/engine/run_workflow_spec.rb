@@ -441,6 +441,10 @@ RSpec.describe OpenLanes::Engine::RunWorkflow, :tree do
 
       it { is_expected.to be_nil }
     end
+
+    it "hands the watch to a run that does not stay, so a merged pull request is read before dispatch" do
+      expect(workflow(dry_run: false).send(:staying, nil)).to include(watch: an_instance_of(OpenLanes::Engine::PrWatch))
+    end
   end
 
   # A run that ends names what it leaves unwatched, whoever merges.

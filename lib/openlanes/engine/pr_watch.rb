@@ -37,11 +37,14 @@ module OpenLanes
       #   tick's other readers
       attr_reader :snapshot
 
-      # @return [Boolean] whether a poll is due; the first one waits a full interval
+      # @return [Boolean] whether a poll is due; the first one is due at once,
+      #   so a run reads pull-request state before it dispatches anyone
       def due?
         now = @clock.call
-        @last ||= now
-        now - @last >= @interval
+        return false if @last && now - @last < @interval
+
+        @last = now
+        true
       end
 
       # One snapshot of the open pull requests (or one `gh pr list`) for

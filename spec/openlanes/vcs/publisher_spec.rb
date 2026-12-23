@@ -219,11 +219,12 @@ RSpec.describe OpenLanes::Vcs::Publisher, :tree do
       end
       let(:head) { checkout.branch }
       let(:lookup_error) { nil }
+      let(:pr_row) { { number: 7, branch: head } }
       let(:publication) { publisher.publish(checkout:, subject: plan) }
 
       before do
         lookup = allow(github).to receive(:pull_request).with("7")
-        lookup_error ? lookup.and_raise(OpenLanes::Error, lookup_error) : lookup.and_return({ number: 7, branch: head })
+        lookup_error ? lookup.and_raise(OpenLanes::Error, lookup_error) : lookup.and_return(pr_row)
         publication
       end
 
@@ -278,6 +279,38 @@ RSpec.describe OpenLanes::Vcs::Publisher, :tree do
 
         it "refuses with the reason" do
           expect(publication.refusal).to include("publish refused", "offline")
+        end
+
+        it "commits and pushes nothing" do
+          expect(command).not_to have_received(:run)
+        end
+      end
+
+      context "when that pull request is merged" do
+        let(:pr_row) { { number: 7, branch: head, open: false, state: "Merged 🟣" } }
+
+        it "refuses, saying the pull request is merged" do
+          expect(publication).to have_attributes(
+            url:     nil,
+            updated: false,
+            refusal: a_string_including("publish refused", "#7 is merged")
+          )
+        end
+
+        it "commits and pushes nothing" do
+          expect(command).not_to have_received(:run)
+        end
+      end
+
+      context "when that pull request is closed" do
+        let(:pr_row) { { number: 7, branch: head, open: false, state: "Closed 🔴" } }
+
+        it "refuses, saying the pull request is closed" do
+          expect(publication).to have_attributes(
+            url:     nil,
+            updated: false,
+            refusal: a_string_including("publish refused", "#7 is closed")
+          )
         end
 
         it "commits and pushes nothing" do
@@ -381,6 +414,18 @@ RSpec.describe OpenLanes::Vcs::Publisher, :tree do
         allow(github).to receive(:pull_request).with("7").and_return(branch: "kig/elsewhere")
         expect { publisher.catch_up(checkout:, subject: plan) }
           .to raise_error(OpenLanes::Error, %r{rebased branch not pushed — #7 is built from kig/elsewhere})
+      end
+
+      it "refuses when the pull request is merged" do
+        allow(github).to receive(:pull_request).with("7").and_return(branch: "main", open: false, state: "Merged 🟣")
+        expect { publisher.catch_up(checkout:, subject: plan) }
+          .to raise_error(OpenLanes::Error, /rebased branch not pushed — #7 is merged/)
+      end
+
+      it "refuses when the pull request is closed" do
+        allow(github).to receive(:pull_request).with("7").and_return(branch: "main", open: false, state: "Closed 🔴")
+        expect { publisher.catch_up(checkout:, subject: plan) }
+          .to raise_error(OpenLanes::Error, /rebased branch not pushed — #7 is closed/)
       end
 
       context "with a dry run" do

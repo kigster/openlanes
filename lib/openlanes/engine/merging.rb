@@ -167,6 +167,15 @@ module OpenLanes
         Result.new(note: notes.empty? ? "waiting on every pull request" : notes.join("; "))
       end
 
+      # Retire the plan's worktree after a merge the watch noticed, the same
+      # way {#advance} does when it sees the merge itself (#304).
+      #
+      # @param subject [Plans::Subject]
+      # @param number [Integer]
+      # @param live [Hash, String, nil] the pull request as read, or a ref
+      # @return [void]
+      def retire_merged(subject, number, live = nil) = retire(subject, number, live || number.to_s)
+
       # The plans whose checkouts wait on a rebase after a merge.
       #
       # @return [Array<String>] ordinals

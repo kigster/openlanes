@@ -408,13 +408,28 @@ module OpenLanes
       # @param checkout [OpenLanes::Vcs::Worktree::Checkout]
       # @return [String, nil] nil when the pull request is built from the checkout's branch
       def head_mismatch(open, checkout, refused: "publish refused")
-        head = @github.pull_request(open.number || open.url).fetch(:branch)
+        row = @github.pull_request(open.number || open.url)
+        complaint = unopen_complaint(open, row, refused)
+        return complaint if complaint
+
+        head = row.fetch(:branch)
         return if head == checkout.branch
 
         "#{refused} — ##{open.number} is built from #{head.empty? ? "an unknown branch" : head}, " \
           "not #{checkout.branch}, so a push would not reach it"
       rescue Error => e
         "#{refused} — could not tell which branch ##{open.number} is built from: #{e.message}"
+      end
+
+      # A merged or closed pull request cannot receive a push, even when
+      # `pull-requests.md` still lists it as open (#304).
+      #
+      # @return [String, nil]
+      def unopen_complaint(open, row, refused)
+        return unless row[:open] == false
+
+        word = row[:state].to_s.match?(/\bmerged\b/i) ? "merged" : "closed"
+        "#{refused} — ##{open.number} is #{word}, so a push would not reach it"
       end
 
       # @return [Hash]
