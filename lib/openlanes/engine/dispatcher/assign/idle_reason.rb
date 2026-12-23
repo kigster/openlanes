@@ -83,13 +83,22 @@ module OpenLanes
           def start_reasons(subjects) = [cli_pause.reason, adapter_pause.reason, @stalls.reason(subjects)].compact
 
           def waiting_reasons
-            failures = unblocking.failures
-            failed = waiting.select { failures.key?(it) }
+            failures = unblocking.respond_to?(:failures) ? unblocking.failures : {}
+            failed = failures.keys
             blocked = waiting - failed
             [("waiting for answers on #{blocked.join(", ")}" unless blocked.empty?),
              (unless failed.empty?
-                "unblock failed on #{failed.map { "#{it} (#{failures[it]})" }.join(", ")}; edit blocked.md to try again"
+                retrying = failed.select { waiting.include?(it) }
+                left = failed - retrying
+                [failed_line(retrying, failures, hint: true), failed_line(left, failures, hint: false)].compact.join("; ")
               end)].compact
+          end
+
+          def failed_line(ordinals, failures, hint:)
+            return if ordinals.empty?
+
+            named = ordinals.map { "#{it} (#{failures[it]})" }.join(", ")
+            hint ? "unblock failed on #{named}; edit blocked.md to try again" : "unblock failed on #{named}"
           end
 
           def hold_reasons

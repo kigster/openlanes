@@ -83,11 +83,7 @@ module OpenLanes
 
         # A drained plan's agents get their rounds back: a block is a
         # question, not the agent running out of turns.
-        def clear_blocked(ordinal)
-          @desk.mutex.synchronize do
-            @desk.history.each { |(plan, _), entries| entries.reject! { it[:status] == "Blocked" } if plan == ordinal }
-          end
-        end
+        def clear_blocked(ordinal) = @desk.forget_blocked(ordinal)
       end
     end
   end

@@ -30,7 +30,7 @@ module OpenLanes
         # @return [void]
         def call(drain)
           outcome = drain.outcome
-          return failed(drain, outcome) if outcome.is_a?(Exception) || !outcome.ok
+          return settle_failure(drain, outcome) if outcome.is_a?(Exception) || !outcome.ok
 
           @failed.delete(drain.ordinal)
           @reopener.call(drain, outcome) unless outcome.waiting.empty?
@@ -40,6 +40,17 @@ module OpenLanes
         end
 
         private
+
+        # The broker may already have retired blocked.md. History still
+        # ending in Blocked would hide both the failure and the asker
+        # (issue 301); the idle line keeps the reason until the folder
+        # leaves ⭕/🛑/💣 and {Forgiver} forgets it.
+        #
+        # @return [void]
+        def settle_failure(drain, outcome)
+          failed(drain, outcome)
+          drained(drain.ordinal) if retired?(drain)
+        end
 
         # @return [void]
         def drained(ordinal)
@@ -53,6 +64,15 @@ module OpenLanes
           note = outcome.is_a?(Exception) ? outcome.message : outcome.note
           @failed[drain.ordinal] = note
           UI.log("unblock failed: #{note}", level: :warn, plan: drain.ordinal)
+        end
+
+        # @return [Boolean] blocked.md is gone, so the plan has left the block
+        def retired?(drain)
+          outcome = drain.outcome
+          return outcome.cleared? if outcome.respond_to?(:cleared?)
+
+          subject = @context.runner&.tree&.locate(drain.ordinal)
+          subject && !subject.file?("blocked.md")
         end
       end
     end
