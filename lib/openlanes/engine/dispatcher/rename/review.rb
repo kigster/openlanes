@@ -18,20 +18,38 @@ module OpenLanes
             @reopening = reopening
           end
 
+          # What {Vcs::Review} says when it refuses a passing label over
+          # failing checks. Only this refusal counts toward the cap: a
+          # review that finished before CI did has rejected nothing, and at
+          # a cap of 1 it handed the plan to the arbitrator after one start.
+          RED = /CI is red/
+
           # @param round [Completed]
           # @return [OpenLanes::Engine::Runner::Attempt]
           def call(round)
-            base = round.base
-            decision = decided(round) or return unvoted(round.job, base)
-            # Reviewers still to speak, or CI still to answer ({Held}): the
-            # plan stays 👀 either way, and this reviewer is done.
-            return base.with(status: "Completed", note: "#{base.note}; #{decision.note}") if decision.pending? || decision.held?
-            return reopened(round, decision) if decision.reopened?
+            decision, refused = decided(round)
+            return unvoted(round.job, round.base) unless decision
 
-            @advance.call(round.with(base: base.with(note: "#{base.note}; #{decision.note}")), decision.target)
+            staying(round, decision) || advanced(round, decision, refused)
           end
 
           private
+
+          # Reviewers still to speak, or CI still to answer ({Held}): the
+          # plan stays 👀 either way, and this reviewer is done. A head
+          # nobody read is opened again.
+          def staying(round, decision)
+            return reopened(round, decision) if decision.reopened?
+            return unless decision.pending? || decision.held?
+
+            round.base.with(status: "Completed", note: "#{round.base.note}; #{decision.note}")
+          end
+
+          def advanced(round, decision, refused)
+            attempt = @advance.call(round.with(base: round.base.with(note: "#{round.base.note}; #{decision.note}")), decision.target)
+            sent_back(round, refused) if refused&.match?(RED) && attempt.to == :rejected
+            attempt
+          end
 
           # The last reviewer signed a head an earlier one never read.
           def reopened(round, decision)
@@ -39,7 +57,9 @@ module OpenLanes
             round.base.with(status: "Completed", note: "#{round.base.note}; #{note}")
           end
 
-          # @return [OpenLanes::Engine::Reviews::Decision, nil] nil when the note reports no verdict
+          # @return [Array(OpenLanes::Engine::Reviews::Decision, String), nil]
+          #   the decision and why a passing one was refused; nil when the
+          #   note reports no verdict
           def decided(round)
             reviews = runner.reviews
             note = round.entry.note.to_s
@@ -53,7 +73,20 @@ module OpenLanes
           # complete one is concluded.
           def settled(subject, decision)
             reviews = runner.reviews
-            decision.pending? ? reviews.paused(subject, decision) : reviews.conclude(subject, decision)
+            return [reviews.paused(subject, decision), nil] if decision.pending?
+
+            concluded = reviews.conclude(subject, decision)
+            refused = concluded.note.split("; rejected: ", 2).last if concluded.target == :rejected && decision.target != :rejected
+            [concluded, refused]
+          end
+
+          # The reviewers passed the pull request and the harness sent it
+          # back all the same, because CI is red. No reviewer signed a
+          # rejection, so the harness signs the send-back, which is what the
+          # cap counts. Once the plan is at 🔴, so a round whose move was
+          # refused signs nothing.
+          def sent_back(round, refused)
+            OpenLanes::Arbitration.send_back!(round.subject, round: round.job.task.round, why: refused)
           end
 
           # The other agents still in the plan, by name.

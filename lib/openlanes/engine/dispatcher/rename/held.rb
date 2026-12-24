@@ -86,7 +86,7 @@ module OpenLanes
           end
 
           def concluded(ordinal, subject, held, decision)
-            note = decision.approved? ? approved(ordinal, subject, held) : sent_back(ordinal, subject)
+            note = decision.approved? ? approved(ordinal, subject, held) : sent_back(ordinal, subject, held, decision)
             return park(ordinal, decision) if note.nil?
 
             done(ordinal, "#{decision.note}; #{note}")
@@ -107,15 +107,22 @@ module OpenLanes
 
           # The round came to a rejection after all: CI came back red under
           # it, or a person labelled the pull request `review-rejected`.
+          # Signed after the folder moved, never before and never on a
+          # refused move: signed on the stuck path it would repeat every
+          # {PACE}, and a plan that stayed 👀 would count toward the cap.
           #
           # @return [String, nil] nil when the folder may not go back
-          def sent_back(ordinal, subject)
+          def sent_back(ordinal, subject, held, decision)
             machine = subject.machine
             return nil unless machine.may?(:rejected)
 
             machine.promote!(:rejected)
             finished_plans.delete(ordinal)
+            why = decision.note.split("; rejected: ", 2).last
+            OpenLanes::Arbitration.send_back!(subject, round: held.round, why:)
             "sent back"
+          rescue Plans::StateMachine::Refused
+            nil
           end
 
           # The pull request says rejected and the folder cannot follow it,

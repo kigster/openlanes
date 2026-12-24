@@ -10,7 +10,7 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
     described_class.new(root: repo_root,
       publisher: OpenLanes::Vcs::Publisher.new(root: repo_root, dry_run: false),
       github:,
-      outcomes: OpenLanes::Engine::PrOutcomes.new(tree_dir: plans_root, agents:),
+      outcomes:,
       agents:,
       review:,
       coverage_gate: gate,
@@ -23,6 +23,7 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
   let(:github) { OpenLanes::Vcs::GitHub.new }
   let(:now) { Time.now }
   let(:review) { OpenLanes::Vcs::Review.new(github: OpenLanes::Vcs::GitHub.new) }
+  let(:outcomes) { OpenLanes::Engine::PrOutcomes.new(tree_dir: plans_root, agents:) }
 
   let(:agents) { OpenLanes::Agents::Registry.new }
   let(:arbitration) { instance_double(OpenLanes::Engine::Arbitration, call: nil) }
@@ -109,6 +110,31 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
         expect(result).to have_attributes(kind: :rejected, to: :blocked)
         expect(plan.status.key).to eq(:blocked)
         expect(plan.read("blocked.md")).to include("## B1", "(Recommended)")
+      end
+    end
+
+    # A refused `go` blocked the plan; a person answering that starts
+    # builders again. Those visits mean the go was never the last chance.
+    it "does not treat a refused go as a last chance once builders have run after it" do
+      OpenLanes::Plans::PlanState.for(plan.feature.path)
+                                 .rule!(kind: "cap",
+                                   pr: 1,
+                                   round: 1,
+                                   outcome: "go",
+                                   findings: {},
+                                   winner: nil,
+                                   reason: "minor only",
+                                   trigger: "cap",
+                                   at: now - 60)
+      OpenLanes::Plans::PlanState.for(plan.feature.path)
+                                 .stage!(agent: "backend-coder", round: 1, status: "Completed", started_at: now.iso8601)
+      OpenLanes::Plans::PlanState.for(plan.feature.path).sign!(agent: "verifier", round: 1, status: "Completed", note: "rejected")
+      result = outcome.reject(checkout:, plan:, pull: pr, round:)
+
+      aggregate_failures do
+        expect(result).to have_attributes(kind: :rejected, to: :rejected)
+        expect(result.note).not_to include("the last verification after a go ruling failed")
+        expect(plan.status.key).to eq(:rejected)
       end
     end
 
@@ -230,9 +256,14 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
       sign("verifier", "rejected: CI is red on PR #1; signed by harness")
       sign("staff-reviewer", "approved, nothing to reject")
       sign("verifier", "verified; the rejected alternative is gone")
-      sign("verifier", "sent back: Coverage is not declared yet; signed by harness")
 
       expect(outcome.rejections(plan)).to eq(2)
+    end
+
+    it "counts a send-back the harness signed" do
+      sign("verifier", "sent back: Coverage is not declared yet; signed by harness")
+
+      expect(outcome.rejections(plan)).to eq(1)
     end
   end
 
@@ -297,17 +328,17 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
       end
     end
 
-    it "sends the round back, uncounted and saying so, when final.png cannot be committed" do
+    it "sends the round back, counted as a send-back, when final.png cannot be committed" do
       File.write(File.join(repo_root, "app.rb"), "puts :stray\n")
       result = outcome.pass(checkout:, plan:, pull: pr, round:)
 
       aggregate_failures do
         expect(result).to have_attributes(kind: :rejected, to: :rejected)
         expect(result.note).to start_with("verified PR #1 but NOT published (refused to commit 014.00: changes outside its plan folder")
-        expect(result.note).to include("not counted (0 of 2)")
+        expect(result.note).to include("sent back for setup 1 of 2")
         expect(comments.first).to include("final.png never reached the pull request, so it carries no evidence")
         expect(labels).to eq(%w[review-rejected])
-        expect(outcome.rejections(plan)).to eq(0)
+        expect(outcome.rejections(plan)).to eq(1)
         expect(OpenLanes::Engine::Verification.latest(plan.feature.path).report.verdict).to eq(:rejected)
       end
     end
@@ -606,36 +637,46 @@ RSpec.describe OpenLanes::Engine::Verification::Outcome, :fake_gh, :tree do
         edit_gh { it["prs"]["1"]["checks"] = [{ "name" => "ci", "state" => "SUCCESS", "bucket" => "pass" }] }
       end
 
+      it "signs nothing when the folder cannot go back" do
+        allow(outcomes).to receive(:apply).and_return(nil)
+        allow(OpenLanes::Arbitration).to receive(:send_back!).and_call_original
+
+        outcome.settle(checkout:, plan:, pull: pr, round:)
+
+        expect(OpenLanes::Arbitration).not_to have_received(:send_back!)
+        expect(plan.status.key).to eq(:verifying)
+      end
+
       it "sends the pull request back to backend-coder with the section to write, in both shapes" do
         result = outcome.settle(checkout:, plan:, pull: pr, round:)
         mail = OpenLanes::Plans::Mailbox.new(dir: plan.feature.path).messages.find { it.to == "backend-coder" }
 
         aggregate_failures do
           expect(result).to have_attributes(kind: :rejected, to: :rejected)
-          expect(result.note).to include("sent back PR #1, sent back for setup, not counted (0 of 2)")
+          expect(result.note).to include("sent back PR #1, sent back for setup 1 of 2")
           expect(comments.first).to include("verifier: sent back for setup",
             "Add a `coverage:` section to `.openlanes/config.yml`",
             "report_command:",
             "format: lcov",
-            "does not count against `merge.max_rejections`")
+            "still counts toward `merge.max_rejections`")
           expect(mail.body).to include("Add a `coverage:` section to `.openlanes/config.yml` for this stack")
           expect(labels).to eq(%w[review-rejected])
           expect(OpenLanes::Engine::Verification.latest(plan.feature.path).report.verdict).to eq(:rejected)
         end
       end
 
-      it "does not count against merge.max_rejections, nor call the arbitrator at the cap" do
+      # Uncounted, a section nobody wrote sent the plan to the builders
+      # and back for as long as it was missing.
+      it "counts toward merge.max_rejections, and calls the arbitrator at the cap" do
         OpenLanes::Plans::PlanState.for(plan.feature.path)
                                    .sign!(agent: "staff-reviewer", round: 1, status: "Completed", note: "rejected 1/2")
-        OpenLanes::Plans::PlanState.for(plan.feature.path)
-                                   .sign!(agent: "verifier", round: 1, status: "Completed", note: "rejected")
 
         result = outcome.settle(checkout:, plan:, pull: pr, round:)
 
         aggregate_failures do
           expect(outcome.rejections(plan)).to eq(2)
-          expect(result.note).to include("not counted (2 of 2)")
-          expect(arbitration).not_to have_received(:call)
+          expect(result.note).to include("sent back for setup 2 of 2")
+          expect(arbitration).to have_received(:call).with(hash_including(count: 2, max: 2))
         end
       end
     end

@@ -54,7 +54,7 @@ app:
 
 ### V5. A missing or incomplete `app:` goes back to luke
 
-- A project with no `app:` section, or one missing a key V1 requires, is sent back to luke, uncounted against `merge.max_rejections`, to declare it, exactly as a missing `coverage:` section is.
+- A project with no `app:` section, or one missing a key V1 requires, is sent back to luke to declare it, exactly as a missing `coverage:` section is. The send-back counts toward `merge.max_rejections`.
 - There is no silent shell-only fallback: an app is never "verified" without having been started the way the project says.
 
 ### V6. The init interview is an inquirex flow

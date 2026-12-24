@@ -35,8 +35,10 @@ classDiagram
   OpenLanes__Arbitration ..> OpenLanes__Arbitration__Counter : uses
   OpenLanes__Arbitration ..> OpenLanes__Arbitration__Ruling : uses
   OpenLanes__Arbitration ..> OpenLanes__Arbitration__TimeRuling : uses
+  OpenLanes__Arbitration ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Arbitration ..> OpenLanes__Plans__StateMachine : uses
   OpenLanes__Arbitration ..> OpenLanes__Plans__StateMachine__Refused : uses
+  OpenLanes__Arbitration ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Arbitration__Counter ..> OpenLanes__Plans__Ledger : uses
   OpenLanes__Arbitration__Counter ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Arbitration__Effects ..> OpenLanes__Agents__Names : uses
