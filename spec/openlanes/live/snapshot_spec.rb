@@ -508,6 +508,49 @@ RSpec.describe OpenLanes::Live::Snapshot, :tree do
       expect(snapshot[:bombs].first[:resume_until]).to eq("2026-10-13T10:00:00Z")
     end
 
+    # Issue 305: the snapshot is built inside the engine's tick.
+    it "still lists a 💣 whose state.json cannot be read, without its dates" do
+      File.write(File.join(path, "state.json"), "<<<<<<< HEAD\n")
+
+      expect(snapshot[:bombs]).to eq([{ plan: "016.00", slug: "stack-ports", blocked_md: "## B1 Range?\n",
+                                        blocked_since: nil, resume_until: nil }])
+    end
+
+    context "when the unreadable plan is on the board" do
+      let(:rows) { [row("016.00", "backend-coder")] }
+      let(:aside) do
+        OpenLanes::Engine::SetAside::Entry.new(ordinal: "016.00",
+          reason: "state.json is not valid JSON: nope",
+          remedy: OpenLanes::Engine::SetAside::REPAIR,
+          retry_at: nil)
+      end
+
+      it "leaves it off the plans, and still answers" do
+        File.write(File.join(path, "state.json"), "<<<<<<< HEAD\n")
+
+        expect(snapshot[:plans]).to eq([])
+      end
+
+      it "lists it under set_aside with the reason, not as a plain backlog row" do
+        File.write(File.join(path, "state.json"), "<<<<<<< HEAD\n")
+        board = described_class.new(board: self.board,
+          tree:,
+          agents:,
+          node:,
+          repo: keys.repo,
+          project: "openlanes",
+          seq: 42,
+          at:,
+          log:,
+          set_aside: -> { [aside] }).to_h
+
+        aggregate_failures do
+          expect(board[:set_aside]).to eq([{ ordinal: "016.00", reason: aside.reason, remedy: aside.remedy, retry_at: nil }])
+          expect(board[:backlog].map { it[:ordinal] }).not_to include("016.00")
+        end
+      end
+    end
+
     it "is empty, never missing, when nothing has bombed" do
       FileUtils.rm_rf(path)
       expect(snapshot[:bombs]).to eq([])

@@ -107,6 +107,13 @@ RSpec.describe OpenLanes::Engine::Runner, :tree do
 
         expect(runner).not_to be_settled
       end
+
+      it "is false when a plan is set aside" do
+        plans { |t| t.plan "000.00", :new, "todo", files: { "spec.md" => spec_body } }
+        File.write(File.join(tree.reload.subjects.first.feature.path, "state.json"), "{ nope")
+
+        expect(runner).not_to be_settled
+      end
     end
 
     # `--plan` is what makes a batch-create skill safe: it hands off exactly

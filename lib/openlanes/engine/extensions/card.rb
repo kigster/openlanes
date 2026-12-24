@@ -12,7 +12,12 @@ module OpenLanes
       #   @return [OpenLanes::Plans::Subject]
       # @!attribute [r] request
       #   @return [Hash] the request, as `state.json` has it
-      Card = Data.define(:subject, :request) do
+      # @!attribute [r] failure
+      #   @return [String, nil] the note of the agent's latest failed start
+      Card = Data.define(:subject, :request, :failure) do
+        # @param failure [String, nil] nil for a request no failed start raised
+        def initialize(subject:, request:, failure: nil) = super
+
         # @return [String]
         def heading
           agent = request["agent"]
@@ -46,6 +51,7 @@ module OpenLanes
 
         def failed_starts
           "Its starts on #{subject.status} kept failing before it spent anything, so it is no longer tried. " \
+            "#{"The last one said: #{failure}. " if failure}" \
             "Check its CLI, then pick a choice: each lets it try again; the time choices also lengthen that round's clock."
         end
       end

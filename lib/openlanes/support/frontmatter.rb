@@ -28,10 +28,22 @@ module OpenLanes
       #   a bare list, a lone string — reads as no keys rather than raising.
       # @raise [Psych::Exception] when the frontmatter is not valid YAML
       def split(content)
-        match = PATTERN.match(content) or return [{}, content]
+        text = content.to_s
+        raise OpenLanes::Error, "is not valid UTF-8" unless utf8?(text)
+
+        match = PATTERN.match(text) or return [{}, text]
 
         meta = YAML.safe_load(match[1], permitted_classes: PERMITTED_CLASSES)
         [meta.is_a?(Hash) ? meta : {}, match[2]]
+      end
+
+      # @param text [String]
+      # @return [Boolean]
+      def utf8?(text)
+        bytes = text.encoding == Encoding::UTF_8 ? text : text.encode(Encoding::UTF_8)
+        bytes.valid_encoding?
+      rescue EncodingError
+        false
       end
     end
   end

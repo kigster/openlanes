@@ -36,11 +36,13 @@ module OpenLanes
       #   snapshot ({Adapters::Probes#current})
       # @param paused_clis [#call] the CLIs the engine holds, {Engine::CliPause#entries}
       #   and {Execution::Throttle::AdapterPause#entries}
+      # @param set_aside [#call] {Engine::SetAside#entries} of this run
       def initialize(store:, keys:, node:, tree:, agents:, project:, claims: nil, run_state: RunState.new,
         description: nil, clock: -> { Time.now }, availability: -> { [] }, budget: Engine.budget,
-        paused_clis: -> { [] })
+        paused_clis: -> { [] }, set_aside: -> { [] })
         @budget = budget
         @paused_clis = paused_clis
+        @set_aside = set_aside
         @store = store
         @keys = keys
         @node = node
@@ -138,7 +140,7 @@ module OpenLanes
       def hear(message, fields = {}, source: nil, level: nil)
         line = { at:     @clock.call.utc.iso8601,
                  source: source || fields[:agent]&.to_s || "engine",
-                 level:  level || (message.to_s.match?(PROBLEMS) ? "warn" : "info"),
+                 level:  (level || fields[:level] || (message.to_s.match?(PROBLEMS) ? "warn" : "info")).to_s,
                  text:   message.to_s,
                  plan:   fields[:plan]&.to_s }
         @log_mutex.synchronize do
@@ -177,6 +179,7 @@ module OpenLanes
           availability: @availability,
           budget:      @budget,
           paused_clis: @paused_clis,
+          set_aside:  @set_aside,
           log:).to_h
       end
 

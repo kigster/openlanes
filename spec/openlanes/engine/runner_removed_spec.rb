@@ -12,6 +12,7 @@ RSpec.describe OpenLanes::Engine::Runner, :tree do
     tree = OpenLanes::Plans::Tree.new(dir: plans_root)
     runner.instance_variable_set(:@dropped, [])
     runner.instance_variable_set(:@plans, nil)
+    runner.instance_variable_set(:@set_aside, OpenLanes::Engine::SetAside.new)
     allow(runner).to receive(:tree).and_return(tree)
     expect(runner.removed_in_scope.map { it.feature.ordinal.to_s }).to eq(["002.00"])
   end

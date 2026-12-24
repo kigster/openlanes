@@ -31,8 +31,16 @@ module OpenLanes
           @state = state
           @records = records
           @clock = clock
+          @guard = ->(_subject, &work) { work.call }
           @orphans = Orphans.new
         end
+
+        # @param guard [#call] runs one plan's recovery, `(subject, &work)`,
+        #   and answers nil for a plan that raised: the dispatcher's
+        #   {Dispatcher::Containment#plan}, so one plan's unreadable records
+        #   do not end the engine before its first tick (issue 305)
+        # @return [self]
+        def guarded_by(guard) = tap { @guard = guard }
 
         # @param skip [Array<Array(String, String, Integer)>] stages taken
         #   back by {Reattach}, which are not stranded
@@ -55,7 +63,9 @@ module OpenLanes
             next if skip.include?([ordinal, stage["agent"], stage["round"]])
 
             subject = @runner.tree.reload.find(Plans::Ordinal.parse(ordinal)) or next
-            interrupt(subject, stage["agent"], stage["round"]) unless @runner.foreign?(subject)
+            next if @runner.foreign?(subject)
+
+            @guard.call(subject) { interrupt(subject, stage["agent"], stage["round"]) }
           end
         end
 
@@ -63,10 +73,12 @@ module OpenLanes
         # @return [void]
         def from_plan_states(resumed)
           @runner.in_scope.reject { @runner.foreign?(it) }.each do |subject|
-            left_started(subject).each do |stage|
-              next if resumed.include?([subject.feature.ordinal.to_s, stage["agent"], stage["round"]])
+            @guard.call(subject) do
+              left_started(subject).each do |stage|
+                next if resumed.include?([subject.feature.ordinal.to_s, stage["agent"], stage["round"]])
 
-              resumed << interrupt(subject, stage["agent"], stage["round"])
+                resumed << interrupt(subject, stage["agent"], stage["round"])
+              end
             end
           end
         end

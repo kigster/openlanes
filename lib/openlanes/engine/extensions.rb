@@ -274,7 +274,7 @@ module OpenLanes
         def questions(subject, plan)
           state = subject.status.key.to_s
           moves = plan.moves
-          plan.extensions.select { it["state"] == state && shown?(it, moves) }.map { question(subject, it) }
+          plan.extensions.select { it["state"] == state && shown?(it, moves) }.map { question(subject, it, last_failure(plan, it)) }
         end
 
         private
@@ -288,9 +288,21 @@ module OpenLanes
           !request.key?("moves") || request["moves"] == moves
         end
 
+        # What the agent's latest failed start said, for a request raised
+        # by failed starts: the card names it, so a person reads "could not
+        # create a worktree" rather than being told to check a CLI that is
+        # fine (issue 305).
+        #
+        # @return [String, nil]
+        def last_failure(plan, request)
+          return nil unless request["cause"] == FAILED_STARTS
+
+          plan.stages.rfind { it["agent"] == request["agent"] && it["status"] == Plans::PlanState::FAILED_START }&.fetch("note", nil)
+        end
+
         # @return [Hash]
-        def question(subject, request)
-          card = Card.new(subject:, request:)
+        def question(subject, request, failure = nil)
+          card = Card.new(subject:, request:, failure:)
           recommended = DEFAULTS.fetch(request["limit"])
           { id:       "#{subject.feature.ordinal}/X#{request["number"]}",
             number:   request["number"],

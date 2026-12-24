@@ -50,10 +50,12 @@ module OpenLanes
           private
 
           def ask_on(subject)
-            Agents::Routing.offer(runner.agents, subject.status, subject).each do |agent|
-              @stalls.ask(agent, subject)
-              last = out_of_rounds(agent, subject) or next
-              extensions.exhausted(subject.feature.path, agent.name, subject.status.key, last[:round])
+            containment.plan(subject, during: "quota") do
+              Agents::Routing.offer(runner.agents, subject.status, subject).each do |agent|
+                @stalls.ask(agent, subject)
+                last = out_of_rounds(agent, subject) or next
+                extensions.exhausted(subject.feature.path, agent.name, subject.status.key, last[:round])
+              end
             end
           end
 

@@ -209,7 +209,15 @@ module OpenLanes
 
       # @return [Hash{String => Array<String>, nil}]
       def declared
-        @declared ||= @tree.subjects.to_h { [it.feature.ordinal.to_s, Spec.for(it).depends_on] }
+        @declared ||= @tree.subjects.to_h { |subject| [subject.feature.ordinal.to_s, depends_on_of(subject)] }
+      end
+
+      # One plan's `depends_on:`, or nil when its spec cannot be read: a
+      # single unreadable file must not take the whole graph down (issue 305).
+      def depends_on_of(subject)
+        Spec.for(subject).depends_on
+      rescue SystemCallError, IOError, EncodingError, OpenLanes::Error
+        nil
       end
 
       # @return [Hash{String => Array<String>}]

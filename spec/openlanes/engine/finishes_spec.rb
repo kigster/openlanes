@@ -5,7 +5,8 @@ RSpec.describe OpenLanes::Engine::Finishes, :tree do
 
   let(:clock) { OpenLanes::Clock::Fake.new(now: Time.utc(2026, 10, 24, 12)) }
   let(:tree) { OpenLanes::Plans::Tree.new(dir: plans_root) }
-  let(:runner) { instance_double(OpenLanes::Engine::Runner, tree:, dry_run?: false, foreign?: false) }
+  let(:set_aside) { OpenLanes::Engine::SetAside.new(clock:) }
+  let(:runner) { instance_double(OpenLanes::Engine::Runner, tree:, dry_run?: false, foreign?: false, set_aside:) }
 
   def subject_plan(ordinal = "033.00") = tree.find(ordinal)
   def state(ordinal = "033.00") = OpenLanes::Plans::PlanState.for(subject_plan(ordinal).feature.path)
@@ -20,6 +21,14 @@ RSpec.describe OpenLanes::Engine::Finishes, :tree do
   it "carries over only the plan that finished last before the engine started" do
     state("033.00").finish!("approved", at: Time.utc(2026, 10, 1))
     state("034.00").finish!("merged", at: Time.utc(2026, 10, 2))
+
+    expect(finishes.ordinals).to eq(["034.00"])
+  end
+
+  # Issue 305: this runs as the engine starts, before any tick could step around the plan.
+  it "carries over nothing from a plan whose state.json cannot be read, and does not raise" do
+    state("034.00").finish!("merged", at: Time.utc(2026, 10, 2))
+    File.write(state("033.00").path, "<<<<<<< HEAD\n")
 
     expect(finishes.ordinals).to eq(["034.00"])
   end

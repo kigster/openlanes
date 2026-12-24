@@ -31,10 +31,10 @@ module OpenLanes
             @forgiver.call
             # A 💣 stops new work, not work under way; with Redis lost (W32)
             # nobody new starts, since no claim could be checked.
-            return nil if runner.halted? || Execution::Control.paused? || @gate.awaited?
+            return nil if runner.halted? || Execution::Control.paused? || @gate.awaited? || runner.breaker.paused?
 
             @refusals.prepare
-            blockers_first(runner.in_scope).lazy.filter_map { pick(it) }.first
+            blockers_first(runner.in_scope).lazy.filter_map { |subject| containment.plan(subject, during: "assignment") { pick(subject) } }.first
           end
 
           # Plans that others wait for go first, so the work that unblocks the

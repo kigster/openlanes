@@ -34,16 +34,10 @@ module OpenLanes
         # @return [void]
         def dispatch
           cli_pause.probe
-          @quota.ask_for_rounds
-          refusals.clear
-          started = 0
-          while running.size < runner.jobs && (pair = next_dispatchable)
-            outcome = claim_and_start(pair)
-            break unless outcome
-
-            started += 1 unless outcome == :skipped
-          end
-          settle_idle(started) if stay?
+          containment.begin_pass
+          fill_slots
+        ensure
+          containment.end_pass
         end
 
         # Whether an idle staying run skips this tick's dispatch. Dispatching
@@ -65,11 +59,37 @@ module OpenLanes
 
         private
 
+        def fill_slots
+          return pause_starts if runner.breaker.paused?
+
+          @quota.ask_for_rounds
+          refusals.clear
+          started = start_as_many
+          settle_idle(started) if stay?
+        end
+
+        def pause_starts
+          settle_idle(0) if stay?
+        end
+
+        def start_as_many
+          started = 0
+          while running.size < runner.jobs && (pair = next_dispatchable)
+            outcome = claim_and_start(pair)
+            break unless outcome
+
+            started += 1 unless outcome == :skipped
+          end
+          started
+        end
+
         # Lost to another machine between the check and the claim, or Redis
         # cannot say who holds it (W31), or lost to an agent outside
         # openlanes: the rest of the pass goes on without the plan, which is
         # remembered so `next_dispatchable` does not hand it back. Lost the
         # lock file to another run here (false): the next tick steps around it.
+        # A start that raised (issue 305) is skipped the same way: the plan
+        # is set aside and the pass goes on to the next one.
         #
         # @return [true, false, :skipped]
         def claim_and_start(pair)
@@ -77,7 +97,9 @@ module OpenLanes
             refusals << pair.last.feature.ordinal.to_s
             return :skipped
           end
-          started = @start.start(*pair)
+          agent, subject = pair
+          started = containment.plan(subject, during: "start", agent:) { @start.start(agent, subject) }
+          runner.set_aside.forget(subject.feature.ordinal) if started == true
           started.nil? ? :skipped : started
         end
 

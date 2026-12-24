@@ -18,6 +18,7 @@ module OpenLanes
             state: desk.state_file,
             records: desk.records,
             clock: options.clock)
+          @stranded.guarded_by(->(subject, &work) { desk.containment.plan(subject, during: "recovery", &work) })
         end
 
         # @return [OpenLanes::Engine::Conversions]
@@ -33,7 +34,7 @@ module OpenLanes
 
           Execution::AgentProcess.reattachable!
           Recovery::Reattach.new(runner: @desk.runner, state: state_file).call.filter_map do |found|
-            next @start.adopt(found) unless @desk.verifier?(found.agent)
+            next adopt(found) unless @desk.verifier?(found.agent)
 
             Execution::AgentProcess.attach(found.restart["process"]).tap(&:terminate).wait
             nil
@@ -62,6 +63,13 @@ module OpenLanes
         end
 
         private
+
+        # A plan that cannot be taken back (its worktree is gone and git
+        # will not make another) stays in play: its stage is left stranded,
+        # which {Recovery::Stranded} resumes as it does any other.
+        def adopt(found)
+          @desk.containment.plan(found.subject, during: "reattaching", hold: false) { @start.adopt(found) }
+        end
 
         def state_file = @desk.state_file
       end

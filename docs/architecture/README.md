@@ -106,24 +106,24 @@ classDiagram
   OpenLanes__Coverage ..> OpenLanes : 5
   OpenLanes__Coverage ..> OpenLanes__Config : 1
   OpenLanes__Coverage ..> OpenLanes__UI : 1
-  OpenLanes__Engine ..> OpenLanes : 40
+  OpenLanes__Engine ..> OpenLanes : 43
   OpenLanes__Engine ..> OpenLanes__Adapters : 2
   OpenLanes__Engine ..> OpenLanes__Agents : 23
   OpenLanes__Engine ..> OpenLanes__Apps : 4
   OpenLanes__Engine ..> OpenLanes__Arbitration : 10
   OpenLanes__Engine ..> OpenLanes__Config : 11
-  OpenLanes__Engine ..> OpenLanes__Container : 10
+  OpenLanes__Engine ..> OpenLanes__Container : 12
   OpenLanes__Engine ..> OpenLanes__Coverage : 4
   OpenLanes__Engine ..> OpenLanes__Events : 8
   OpenLanes__Engine ..> OpenLanes__Execution : 30
   OpenLanes__Engine ..> OpenLanes__Lifecycle : 11
-  OpenLanes__Engine ..> OpenLanes__Live : 11
+  OpenLanes__Engine ..> OpenLanes__Live : 12
   OpenLanes__Engine ..> OpenLanes__Locking : 3
   OpenLanes__Engine ..> OpenLanes__Log : 3
   OpenLanes__Engine ..> OpenLanes__Memory : 1
-  OpenLanes__Engine ..> OpenLanes__Plans : 134
+  OpenLanes__Engine ..> OpenLanes__Plans : 143
   OpenLanes__Engine ..> OpenLanes__Supervision : 2
-  OpenLanes__Engine ..> OpenLanes__UI : 55
+  OpenLanes__Engine ..> OpenLanes__UI : 59
   OpenLanes__Engine ..> OpenLanes__Vcs : 15
   OpenLanes__Engine ..> OpenLanes__Web : 2
   OpenLanes__Evals ..> OpenLanes : 6
@@ -152,7 +152,7 @@ classDiagram
   OpenLanes__Generate ..> OpenLanes__Lifecycle : 1
   OpenLanes__Generate ..> OpenLanes__Linear : 2
   OpenLanes__Generate ..> OpenLanes__UI : 2
-  OpenLanes__Lifecycle ..> OpenLanes : 23
+  OpenLanes__Lifecycle ..> OpenLanes : 24
   OpenLanes__Lifecycle ..> OpenLanes__Adapters : 1
   OpenLanes__Lifecycle ..> OpenLanes__Agents : 5
   OpenLanes__Lifecycle ..> OpenLanes__Container : 2
@@ -172,7 +172,7 @@ classDiagram
   OpenLanes__Live ..> OpenLanes__Events : 1
   OpenLanes__Live ..> OpenLanes__Execution : 8
   OpenLanes__Live ..> OpenLanes__Lifecycle : 7
-  OpenLanes__Live ..> OpenLanes__Plans : 29
+  OpenLanes__Live ..> OpenLanes__Plans : 30
   OpenLanes__Live ..> OpenLanes__Slack : 1
   OpenLanes__Live ..> OpenLanes__Supervision : 1
   OpenLanes__Live ..> OpenLanes__UI : 7
@@ -185,7 +185,7 @@ classDiagram
   OpenLanes__Memory ..> OpenLanes__Events : 1
   OpenLanes__Memory ..> OpenLanes__Execution : 3
   OpenLanes__Memory ..> OpenLanes__Vcs : 2
-  OpenLanes__Plans ..> OpenLanes : 28
+  OpenLanes__Plans ..> OpenLanes : 32
   OpenLanes__Plans ..> OpenLanes__Adapters : 1
   OpenLanes__Plans ..> OpenLanes__Agents : 3
   OpenLanes__Plans ..> OpenLanes__UI : 3

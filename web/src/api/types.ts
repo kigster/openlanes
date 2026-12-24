@@ -274,6 +274,15 @@ export interface Snapshot {
   bombs: Bomb[]; // plans halted on a 💣 question on this node, [] when none (plan 009)
   global_lock?: GlobalLock | null; // optional: an engine older than R6 never sends it; null when no refactor runs alone
   paused_clis?: PausedCli[]; // optional: an engine older than plan 065 never sends it, which reads as nothing paused
+  set_aside?: SetAsidePlan[]; // optional: plans the engine stepped around (unreadable state.json, a start that raised); [] when none
+}
+
+/** A plan the engine has stepped around until its file is repaired or a wait runs out (issue 305). */
+export interface SetAsidePlan {
+  ordinal: string;
+  reason: string;
+  remedy: string;
+  retry_at: Iso | null; // null when only a repair brings it back
 }
 
 /**

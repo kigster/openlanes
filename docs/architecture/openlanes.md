@@ -10,6 +10,8 @@ classDiagram
   <<module>> OpenLanes__Agents__Names
   class OpenLanes__Agents__Overrides["OpenLanes::Agents::Overrides"]
   class OpenLanes__Agents__Sizing["OpenLanes::Agents::Sizing"]
+  class OpenLanes__Brief["Brief"]
+  <<module>> OpenLanes__Brief
   class OpenLanes__Config["OpenLanes::Config"]
   class OpenLanes__Config__Schema["OpenLanes::Config::Schema"]
   <<module>> OpenLanes__Config__Schema
@@ -42,6 +44,7 @@ classDiagram
   OpenLanes ..> OpenLanes__Plans__GlobalLock : uses
   OpenLanes ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes ..> OpenLanes__Plans__Tree : uses
+  OpenLanes__Frontmatter ..> OpenLanes__Error : uses
   OpenLanes__Launcher ..> OpenLanes__UI : uses
   OpenLanes__Project ..> OpenLanes : uses
   OpenLanes__Project ..> OpenLanes__Error : uses

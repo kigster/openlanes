@@ -10,6 +10,8 @@ classDiagram
   <<module>> OpenLanes__Adapters
   class OpenLanes__Agents__Names["OpenLanes::Agents::Names"]
   <<module>> OpenLanes__Agents__Names
+  class OpenLanes__Brief["OpenLanes::Brief"]
+  <<module>> OpenLanes__Brief
   class OpenLanes__Error["OpenLanes::Error"]
   class OpenLanes__Frontmatter["OpenLanes::Frontmatter"]
   <<module>> OpenLanes__Frontmatter
@@ -73,6 +75,7 @@ classDiagram
   class OpenLanes__Plans__PlanState__Section["PlanState::Section"]
   class OpenLanes__Plans__PlanState__Signatures["PlanState::Signatures"]
   class OpenLanes__Plans__PlanState__Stages["PlanState::Stages"]
+  class OpenLanes__Plans__PlanState__Unreadable["PlanState::Unreadable"]
   class OpenLanes__Plans__PullRequest["PullRequest"]
   class OpenLanes__Plans__PullRequestMachine["PullRequestMachine"]
   class OpenLanes__Plans__PullRequestMachine__Refused["PullRequestMachine::Refused"]
@@ -114,9 +117,11 @@ classDiagram
   OpenLanes__Plans ..> OpenLanes__Plans__Verdict : uses
   OpenLanes__Plans ..> OpenLanes__Runtime : uses
   OpenLanes__Plans ..> OpenLanes__UI : uses
+  OpenLanes__Plans__Dependencies ..> OpenLanes__Error : uses
   OpenLanes__Plans__Dependencies ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes__Plans__Dependencies ..> OpenLanes__Plans__Spec : uses
   OpenLanes__Plans__Dependencies ..> OpenLanes__Plans__StateMachine : uses
+  OpenLanes__Plans__Execution ..> OpenLanes__Error : uses
   OpenLanes__Plans__Execution ..> OpenLanes__Frontmatter : uses
   OpenLanes__Plans__Execution ..> OpenLanes__Plans__Spec : uses
   OpenLanes__Plans__Findings ..> OpenLanes__Error : uses
@@ -172,9 +177,10 @@ classDiagram
   OpenLanes__Plans__PlanState ..> OpenLanes__Plans__PlanState__Stages : uses
   OpenLanes__Plans__PlanState__Answers --|> OpenLanes__Plans__PlanState__JournalSection : inherits
   OpenLanes__Plans__PlanState__Conversions --|> OpenLanes__Plans__PlanState__Section : inherits
-  OpenLanes__Plans__PlanState__Document ..> OpenLanes__Error : uses
+  OpenLanes__Plans__PlanState__Document ..> OpenLanes__Brief : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__Feature : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__Husk : uses
+  OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__PlanState__Unreadable : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__UI : uses
   OpenLanes__Plans__PlanState__Extensions --|> OpenLanes__Plans__PlanState__Section : inherits
   OpenLanes__Plans__PlanState__Finish ..> OpenLanes__Error : uses
@@ -206,6 +212,7 @@ classDiagram
   OpenLanes__Plans__PlanState__Signatures ..> OpenLanes__Plans__Ledger__Reading : uses
   OpenLanes__Plans__PlanState__Signatures --|> OpenLanes__Plans__PlanState__Section : inherits
   OpenLanes__Plans__PlanState__Stages --|> OpenLanes__Plans__PlanState__Section : inherits
+  OpenLanes__Plans__PlanState__Unreadable --|> OpenLanes__Error : inherits
   OpenLanes__Plans__PullRequestMachine ..> OpenLanes__Error : uses
   OpenLanes__Plans__PullRequestMachine ..> OpenLanes__Plans__PullRequestMachine__Refused : uses
   OpenLanes__Plans__PullRequestMachine ..> OpenLanes__Plans__ReviewLabel : uses
@@ -215,6 +222,7 @@ classDiagram
   OpenLanes__Plans__ReviewLabel ..> OpenLanes__Agents__Names : uses
   OpenLanes__Plans__ReviewLabel ..> OpenLanes__Error : uses
   OpenLanes__Plans__Spec ..> OpenLanes__Adapters : uses
+  OpenLanes__Plans__Spec ..> OpenLanes__Error : uses
   OpenLanes__Plans__Spec ..> OpenLanes__Frontmatter : uses
   OpenLanes__Plans__Spec ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes__Plans__Spec ..> OpenLanes__Plans__UnitSizes : uses

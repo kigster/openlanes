@@ -42,6 +42,8 @@ module OpenLanes
             return mode if MODES.include?(mode)
           end
           CONCURRENT
+        rescue SystemCallError, IOError, EncodingError, OpenLanes::Error
+          CONCURRENT
         end
 
         # @param subject [#read]
@@ -56,6 +58,8 @@ module OpenLanes
           spec = meta(subject.read(Spec::FILENAME))
           said = [spec[REFACTOR_KEY], *Array(spec[Spec::REQUIREMENTS_KEY])]
           said.any? { it.to_s.strip == REFACTOR }
+        rescue SystemCallError, IOError, EncodingError, OpenLanes::Error
+          false
         end
 
         # The mode a refactor's estimate earns: over the threshold by files

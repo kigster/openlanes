@@ -17,6 +17,7 @@ module OpenLanes
           @records = Records.new(desk)
           @announcement = Announcement.new(desk)
           @linger = Linger.new(desk, row:)
+          @shelved = Shelved.new(desk)
         end
 
         # @return [void] see {Replacement#end_replacements}
@@ -24,7 +25,15 @@ module OpenLanes
 
         # @return [void]
         def reap
-          running.select(&:finished?).each { reap_one(it) }
+          @shelved.close_ready
+          running.select(&:finished?).each do |job|
+            next shelve(job) if containment.aside?(job)
+
+            subject = fresh(job.task)
+            next shelve(job) if subject.nil?
+
+            containment.plan(subject, during: "settle") { reap_one(job) }
+          end
         end
 
         private
@@ -34,6 +43,22 @@ module OpenLanes
           @replacement = Replacement.new(desk, stops:)
           @special = Special.new(desk, stops:, replacement: @replacement)
           @verdict = Verdict.new(desk, rename:, stops:, signing: Signing.new(desk, rename:, stops:))
+        end
+
+        # A round that ended on a plan set aside cannot be settled: every
+        # record of it goes into the `state.json` that cannot be read. Left
+        # in `running` it kept its slot, and with one job at a time that is
+        # the whole factory waiting on one file. So the job goes, as a failed
+        # attempt that says why; what the agent wrote is still in its
+        # checkout, and the plan is judged by its contents once it is back.
+        def shelve(job)
+          running.delete(job)
+          ladder.forget(job)
+          attempt = @account.call(job).with(ok: false, note: "not settled: the plan was set aside while its agent ran")
+          feed.ended(job, attempt)
+          @shelved.remember(job)
+          attempts << attempt
+          UI.log("round not settled: the plan is set aside", level: :error, **job.task.log_fields)
         end
 
         def reap_one(job)

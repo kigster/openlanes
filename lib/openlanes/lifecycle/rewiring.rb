@@ -49,7 +49,7 @@ module OpenLanes
         subjects = @tree.reload.subjects
         reading = Reading.new(removed:,
           leave:,
-          graph:  subjects.to_h { [it.feature.ordinal.to_s, Plans::Spec.for(it).depends_on] },
+          graph:  subjects.to_h { |subject| [subject.feature.ordinal.to_s, depends_on_of(subject)] },
           states: subjects.to_h { [it.feature.ordinal.to_s, it.status.key] })
         subjects.filter_map { edit_for(it, reading) }
       end
@@ -82,6 +82,15 @@ module OpenLanes
       end
 
       private
+
+      # One plan's `depends_on:`, or nil when its spec cannot be read: the
+      # engine steps around that plan (issue 305) rather than taking the
+      # whole tree's resync down with it.
+      def depends_on_of(subject)
+        Plans::Spec.for(subject).depends_on
+      rescue SystemCallError, IOError, EncodingError, OpenLanes::Error
+        nil
+      end
 
       # @return [Edit, nil]
       def edit_for(subject, reading)
@@ -131,6 +140,8 @@ module OpenLanes
         return nil if problems.empty? || removed.none? { text.match?(/\b#{it[/\A\d+/]}\b/) }
 
         Edit.new(ordinal:, path:, before: [], after: [], problem: "spec.md did not parse, so depends_on was left as written")
+      rescue SystemCallError, IOError, EncodingError, OpenLanes::Error
+        nil
       end
 
       # @return [Array<String>] sorted, without duplicates or +ordinal+ itself

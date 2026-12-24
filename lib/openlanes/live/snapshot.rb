@@ -50,12 +50,13 @@ module OpenLanes
       #   the engine has stopped starting agents on (plan 065.00), and
       #   {Execution::Throttle::AdapterPause::Entry}s, those paused for a rate
       #   limit until a time (C13)
+      # @param set_aside [#call] {Engine::SetAside#entries} of this run
       def initialize(board:, tree:, agents:, node:, repo:, project:, seq:, description: nil, at: Time.now,
         started_at: nil, claims: nil, run_state: RunState.new, meter: Meter.new, log: [],
         availability: -> { [] }, judge: Live.choice_judge, redis_url: nil,
         outage: nil, max_rejections: -> { Config.current.max_rejections },
         lock_ttl: -> { Config.current.refactor_lock_seconds }, chime: -> { Config.current.chime? }, budget: Engine.no_budget,
-        paused_clis: -> { [] })
+        paused_clis: -> { [] }, set_aside: -> { [] })
         @budget = budget
         @board = board
         @tree = tree
@@ -79,6 +80,7 @@ module OpenLanes
         @lock_ttl = lock_ttl
         @chime = chime
         @paused_clis = paused_clis
+        @set_aside = set_aside
       end
 
       # @return [Hash]
@@ -98,6 +100,7 @@ module OpenLanes
           bombs:       bombs(subjects),
           global_lock: global_lock,
           paused_clis: @paused_clis.call.map(&:to_h),
+          set_aside:   aside_rows,
           adapters:    adapters,
           phases:      Phases.wire(@agents),
           autocompact: Adapters::AUTOCOMPACT / 100.0,
@@ -157,7 +160,20 @@ module OpenLanes
       # @return [Array<Hash>]
       def ours(subjects)
         ordinals = (@board.plans + Array(@claims&.held)).uniq
-        subjects.select { |s| ordinals.include?(s.feature.ordinal.to_s) }.map { |s| plan(s) }
+        subjects.select { |s| ordinals.include?(s.feature.ordinal.to_s) }.filter_map { |s| readable { plan(s) } }
+      end
+
+      # A plan whose `state.json` cannot be read is left off the board, not
+      # drawn from guesses: the snapshot is built inside the engine's tick,
+      # so raising here ended the engine over one file (issue 305). It is
+      # listed under `set_aside` with the reason and the remedy, not as a
+      # plain backlog row.
+      #
+      # @return [Object, nil] the block's value, nil when the file cannot be read
+      def readable
+        yield
+      rescue Plans::PlanState::Unreadable, OpenLanes::Error, SystemCallError, IOError, EncodingError
+        nil
       end
 
       # @param subject [OpenLanes::Plans::Subject]
@@ -278,13 +294,24 @@ module OpenLanes
       # @param taken [Array<String>] ordinals already on the board
       # @return [Array<Hash>] plans a person could add to this run
       def backlog(subjects, taken)
-        subjects.reject { |s| taken.include?(s.feature.ordinal.to_s) || FINISHED.include?(s.status.key) }
+        held = aside_ordinals
+        subjects.reject { |s| taken.include?(s.feature.ordinal.to_s) || FINISHED.include?(s.status.key) || held.include?(s.feature.ordinal.to_s) }
                 .reject { |s| foreign?(s.feature.ordinal.to_s) }
                 .map do |s|
           { ordinal: s.feature.ordinal.to_s, title: s.feature.title, status: status(s.status),
             starts: Plans::Spec.for(s).starts.to_s }
         end
       end
+
+      # @return [Array<Hash>] plans the engine has stepped around, with why
+      def aside_rows
+        @set_aside.call.map do |entry|
+          { ordinal: entry.ordinal, reason: entry.reason, remedy: entry.remedy,
+            retry_at: entry.retry_at&.utc&.iso8601 }
+        end
+      end
+
+      def aside_ordinals = @set_aside.call.map(&:ordinal).to_h { [it, true] }
 
       # Every 💣 in the tree that is not another machine's, on the board or
       # not: a bomb halts the whole run, so the page shows it whatever this
@@ -295,11 +322,11 @@ module OpenLanes
       def bombs(subjects)
         aging = Lifecycle::Aging.new(tree: @tree, now: @at)
         subjects.select { it.status.key == :bomb && !foreign?(it.feature.ordinal.to_s) }.map do |s|
-          resume = Plans::PlanState.for(s.feature.path).resume_until
+          resume = readable { Plans::PlanState.for(s.feature.path).resume_until }
           { plan:          s.feature.ordinal.to_s,
             slug:          s.feature.slug,
             blocked_md:    s.read("blocked.md").to_s,
-            blocked_since: iso(aging.started_at(s)),
+            blocked_since: readable { iso(aging.started_at(s)) },
             resume_until:  resume && iso(resume) }
         end
       end

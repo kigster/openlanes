@@ -3,6 +3,17 @@
 RSpec.describe OpenLanes::Plans::Spec do
   def parse(frontmatter) = described_class.parse("---\n#{frontmatter}\n---\n# Title\n")
 
+  describe ".plan_text" do
+    it "raises OpenLanes::Error when plan.md is not valid UTF-8" do
+      Dir.mktmpdir do |dir|
+        File.binwrite(File.join(dir, "plan.md"), "\xFF")
+        subject = instance_double(OpenLanes::Plans::Subject, feature: instance_double(OpenLanes::Plans::Feature, path: dir))
+
+        expect { described_class.plan_text(subject) }.to raise_error(OpenLanes::Error, /plan\.md is not valid UTF-8/)
+      end
+    end
+  end
+
   describe ".parse" do
     it "defaults to the full lane with nothing overridden" do
       expect(described_class.parse("# Just a body\n")).to be_default

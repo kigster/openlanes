@@ -120,6 +120,13 @@ RSpec.describe OpenLanes::Live::Publisher, :tree do
                                   ])
     end
 
+    it "keeps a set-aside error in the board log" do
+      OpenLanes::UI.log("set aside after an error: state.json is not valid JSON; repair the file",
+        level: :error,
+        plan:  "001.00")
+      expect(publisher.log.last).to include(text: a_string_including("set aside"), plan: "001.00")
+    end
+
     it "keeps only the latest lines" do
       (described_class::LOG_LINES + 5).times { |i| publisher.hear("line #{i}") }
       expect([publisher.log.size, publisher.log.first[:text]]).to eq([described_class::LOG_LINES, "line 5"])

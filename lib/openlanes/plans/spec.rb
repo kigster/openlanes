@@ -233,7 +233,12 @@ module OpenLanes
           return subject.read("plan.md") unless subject.respond_to?(:feature)
 
           path = File.join(subject.feature.path, "plan.md")
-          File.read(path, encoding: "UTF-8") if File.file?(path)
+          return unless File.file?(path)
+
+          text = File.read(path, encoding: "UTF-8")
+          raise OpenLanes::Error, "plan.md is not valid UTF-8" unless text.valid_encoding?
+
+          text
         end
 
         # @param dir [String] a plan folder

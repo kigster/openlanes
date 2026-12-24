@@ -11,6 +11,8 @@ module OpenLanes
     #   runner.call { |dispatcher| live.attach(dispatcher) }
     #   live.close
     class Session
+      include Board
+
       # @param store [OpenLanes::Live::Store, OpenLanes::Live::MemoryStore]
       # @param root [String] the checkout
       # @param tree [OpenLanes::Plans::Tree]
@@ -39,17 +41,8 @@ module OpenLanes
         @claims = Claims.new(store:, keys: @keys)
         @cli_pause = Engine::CliPause.new
         @adapter_pause = Execution::Throttle::AdapterPause.new(clock:)
-        @publisher = Publisher.new(store:,
-          keys: @keys,
-          node:,
-          tree:,
-          agents:,
-          claims: @claims,
-          run_state: @run_state,
-          project: project || File.basename(root),
-          clock:,
-          availability: @probes.method(:current),
-          paused_clis: method(:paused_clis))
+        @aside = nil
+        @publisher = publisher_for({ store:, node:, tree:, agents:, project: project || File.basename(root), clock: })
         @commands = Commands.new(store:,
           keys: @keys,
           node:,
@@ -118,6 +111,7 @@ module OpenLanes
       # @param dispatcher [OpenLanes::Engine::Dispatcher]
       # @return [void]
       def attach(dispatcher)
+        @aside = dispatcher.runner.set_aside
         @probes.start
         @publisher.listen
         @publisher.on_lost { |ordinals| dispatcher.fence(ordinals) }

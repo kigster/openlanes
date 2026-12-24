@@ -335,6 +335,18 @@ RSpec.describe OpenLanes::Engine::RunWorkflow, :tree do
     expect([result.value!, out]).to match([0, a_string_including("002.00  backend-coder")])
   end
 
+  it "answers 1 when the only plan is set aside, and does not call that success" do
+    dir = tree.reload.subjects.first.feature.path
+    File.write(File.join(dir, "state.json"), '{"stages": null}')
+    result, _out, err = call(dry_run: false, rounds: 1)
+
+    aggregate_failures do
+      expect(result.value!).to eq(1)
+      expect(err).to include("set aside")
+      expect(err).not_to include("Every plan is done or deliberately parked")
+    end
+  end
+
   it "previews a dry run, answering 0 with the agent it would invoke" do
     result, out, err = call
 
@@ -342,6 +354,20 @@ RSpec.describe OpenLanes::Engine::RunWorkflow, :tree do
       expect(result.value!).to eq(0)
       expect(out).to include("001.00  backend-coder")
       expect(err).to include("Dry run")
+    end
+  end
+
+  it "logs a crash before the loop at fatal, with the backtrace" do
+    allow(OpenLanes::Engine::Curating).to receive(:snapshot).and_raise(NoMethodError, "private method 'select' called for nil")
+    logged = []
+    allow(OpenLanes::UI).to receive(:log) { |message, **fields| logged << [message, fields] }
+
+    expect { call(dry_run: false) }.to raise_error(NoMethodError)
+    message, fields = logged.find { |text, _| text.to_s.include?("engine loop died") }
+    aggregate_failures do
+      expect(message).to include("NoMethodError").and include("select")
+      expect(fields).to include(level: :fatal)
+      expect(fields[:backtrace]).to be_an(Array)
     end
   end
 
