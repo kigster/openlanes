@@ -106,7 +106,7 @@ classDiagram
   OpenLanes__Coverage ..> OpenLanes : 5
   OpenLanes__Coverage ..> OpenLanes__Config : 1
   OpenLanes__Coverage ..> OpenLanes__UI : 1
-  OpenLanes__Engine ..> OpenLanes : 42
+  OpenLanes__Engine ..> OpenLanes : 43
   OpenLanes__Engine ..> OpenLanes__Adapters : 2
   OpenLanes__Engine ..> OpenLanes__Agents : 23
   OpenLanes__Engine ..> OpenLanes__Apps : 4
@@ -121,7 +121,7 @@ classDiagram
   OpenLanes__Engine ..> OpenLanes__Locking : 3
   OpenLanes__Engine ..> OpenLanes__Log : 3
   OpenLanes__Engine ..> OpenLanes__Memory : 1
-  OpenLanes__Engine ..> OpenLanes__Plans : 140
+  OpenLanes__Engine ..> OpenLanes__Plans : 143
   OpenLanes__Engine ..> OpenLanes__Supervision : 2
   OpenLanes__Engine ..> OpenLanes__UI : 59
   OpenLanes__Engine ..> OpenLanes__Vcs : 15

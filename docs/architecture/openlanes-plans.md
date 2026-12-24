@@ -10,6 +10,8 @@ classDiagram
   <<module>> OpenLanes__Adapters
   class OpenLanes__Agents__Names["OpenLanes::Agents::Names"]
   <<module>> OpenLanes__Agents__Names
+  class OpenLanes__Brief["OpenLanes::Brief"]
+  <<module>> OpenLanes__Brief
   class OpenLanes__Error["OpenLanes::Error"]
   class OpenLanes__Frontmatter["OpenLanes::Frontmatter"]
   <<module>> OpenLanes__Frontmatter
@@ -175,7 +177,7 @@ classDiagram
   OpenLanes__Plans__PlanState ..> OpenLanes__Plans__PlanState__Stages : uses
   OpenLanes__Plans__PlanState__Answers --|> OpenLanes__Plans__PlanState__JournalSection : inherits
   OpenLanes__Plans__PlanState__Conversions --|> OpenLanes__Plans__PlanState__Section : inherits
-  OpenLanes__Plans__PlanState__Document ..> OpenLanes__Error : uses
+  OpenLanes__Plans__PlanState__Document ..> OpenLanes__Brief : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__Feature : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__Husk : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__PlanState__Unreadable : uses

@@ -27,6 +27,8 @@ classDiagram
   class OpenLanes__Arbitration__Appeal["OpenLanes::Arbitration::Appeal"]
   class OpenLanes__Arbitration__Counter["OpenLanes::Arbitration::Counter"]
   class OpenLanes__Arbitration__Effects["OpenLanes::Arbitration::Effects"]
+  class OpenLanes__Brief["OpenLanes::Brief"]
+  <<module>> OpenLanes__Brief
   class OpenLanes__Config["OpenLanes::Config"]
   class OpenLanes__Container["OpenLanes::Container"]
   class OpenLanes__Coverage["OpenLanes::Coverage"]
@@ -348,8 +350,8 @@ classDiagram
   OpenLanes__Engine__Arbitration__CapNotes ..> OpenLanes__Engine__Verification__Outcome : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__UI : uses
+  OpenLanes__Engine__Breaker ..> OpenLanes__Brief : uses
   OpenLanes__Engine__Breaker ..> OpenLanes__Container : uses
-  OpenLanes__Engine__Breaker ..> OpenLanes__Error : uses
   OpenLanes__Engine__Breaker ..> OpenLanes__UI : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Config : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Events : uses
@@ -430,6 +432,7 @@ classDiagram
   OpenLanes__Engine__Dispatcher__Assign__Upkeep ..> OpenLanes__Plans__StateMachine : uses
   OpenLanes__Engine__Dispatcher__Assign__Upkeep ..> OpenLanes__Plans__Tree : uses
   OpenLanes__Engine__Dispatcher__Assign__Upkeep ..> OpenLanes__UI : uses
+  OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Brief : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Engine__Breaker : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Engine__Dispatcher__Containment__Batch : uses
   OpenLanes__Engine__Dispatcher__Containment ..> OpenLanes__Error : uses

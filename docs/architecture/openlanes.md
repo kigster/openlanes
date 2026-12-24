@@ -10,6 +10,8 @@ classDiagram
   <<module>> OpenLanes__Agents__Names
   class OpenLanes__Agents__Overrides["OpenLanes::Agents::Overrides"]
   class OpenLanes__Agents__Sizing["OpenLanes::Agents::Sizing"]
+  class OpenLanes__Brief["Brief"]
+  <<module>> OpenLanes__Brief
   class OpenLanes__Config["OpenLanes::Config"]
   class OpenLanes__Config__Schema["OpenLanes::Config::Schema"]
   <<module>> OpenLanes__Config__Schema
