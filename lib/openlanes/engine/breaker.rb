@@ -56,7 +56,7 @@ module OpenLanes
         if error.is_a?(SystemCallError)
           [error.class, error.errno]
         else
-          [error.class, OpenLanes::Error.brief(error).gsub(%r{\d{3}\.\d{2}|/\S+}, "*")]
+          [error.class, Brief.of(error).gsub(%r{\d{3}\.\d{2}|/\S+}, "*")]
         end
       end
 
@@ -118,7 +118,7 @@ module OpenLanes
         end
       end
 
-      def brief(error) = OpenLanes::Error.brief(error)
+      def brief(error) = Brief.of(error)
     end
   end
 end

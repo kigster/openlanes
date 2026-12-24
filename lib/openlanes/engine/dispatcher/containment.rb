@@ -48,7 +48,7 @@ module OpenLanes
         # @param error [StandardError]
         # @return [void]
         def self.died(error)
-          UI.log("engine loop died: #{error.class}: #{OpenLanes::Error.brief(error)}",
+          UI.log("engine loop died: #{error.class}: #{Brief.of(error)}",
             level:     :fatal,
             backtrace: error.backtrace)
         end
@@ -207,7 +207,7 @@ module OpenLanes
           UI.log("#{name} cut short this tick: #{error.reason}", level: :warn, plan: Plans::Feature.parse(error.dir)&.ordinal&.to_s)
         end
 
-        def brief(error) = OpenLanes::Error.brief(error)
+        def brief(error) = Brief.of(error)
       end
     end
   end
