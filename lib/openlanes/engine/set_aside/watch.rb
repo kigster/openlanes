@@ -36,13 +36,16 @@ module OpenLanes
         end
 
         # What changes whenever the file does: {Plans::PlanState::Document}
-        # renames a new file over the old one, and an editor or `git checkout`
-        # moves its time or its size.
+        # renames a new file over the old one, an editor or `git checkout`
+        # moves its time or its size, and `chmod` changes mode (and ctime)
+        # without touching inode, size or mtime. Missing mode, a later
+        # `chmod 000` looked like the cached readable verdict, and
+        # {Containment#step} re-raised {Plans::PlanState::Unreadable}.
         #
         # @return [Array, nil] nil when there is no file to stat
         def self.fingerprint(dir)
           stat = File.stat(File.join(dir, Plans::PlanState::FILENAME))
-          [stat.ino, stat.size, stat.mtime.to_r]
+          [stat.ino, stat.size, stat.mtime.to_r, stat.mode]
         rescue SystemCallError
           nil
         end

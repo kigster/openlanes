@@ -117,9 +117,7 @@ module OpenLanes
 
         # A parser or generator error's first line, as UTF-8: invalid bytes in
         # the file used to raise again from `strip` and escape the rescue.
-        def brief(error)
-          error.message.to_s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace).lines.first.to_s.strip
-        end
+        def brief(error) = OpenLanes::Error.brief(error)
 
         def shaped(data)
           raise Unreadable.new(dir, "is not a JSON object") unless data.is_a?(Hash)

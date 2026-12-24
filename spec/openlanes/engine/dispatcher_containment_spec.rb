@@ -261,6 +261,19 @@ RSpec.describe OpenLanes::Engine::Dispatcher, :tree do
     end
   end
 
+  context "when plan.md is not valid UTF-8" do
+    it "sets the broken plan aside and finishes the healthy one" do
+      File.binwrite(File.join(broken, "plan.md"), "\xFF")
+      expect { engine }.not_to raise_error
+
+      aggregate_failures do
+        expect(status_of("002.00")).to eq(:researched)
+        expect(status_of("001.00")).to eq(:new)
+        expect(told).to eq(["002.00/1"])
+      end
+    end
+  end
+
   context "when a spec.md cannot be read during quota" do
     it "contains mode 000 and invalid UTF-8, and still finishes the other plan" do
       File.chmod(0o000, File.join(broken, "spec.md"))

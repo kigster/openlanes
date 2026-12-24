@@ -185,4 +185,17 @@ RSpec.describe OpenLanes::Engine::Dispatcher::Containment, :tree do
 
     expect(logged.last).to eq(["engine loop died: RuntimeError: out of ideas", { level: :fatal, backtrace: %w[a.rb:1 b.rb:2] }])
   end
+
+  it "scrubs invalid UTF-8 in a dying error so the fatal line itself cannot raise" do
+    error = RuntimeError.new("out of ideas \xFF\nand more".b)
+    error.set_backtrace(%w[a.rb:1])
+
+    expect { containment.died(error) }.not_to raise_error
+    expect(logged.last.first).to start_with("engine loop died: RuntimeError:")
+  end
+
+  it "contains a raised error whose message is not valid UTF-8" do
+    expect { attempt(OpenLanes::Error.new("could not start \xFF".b)) }.not_to raise_error
+    expect(runner.set_aside.holds?(plan)).to be(true)
+  end
 end

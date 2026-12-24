@@ -165,6 +165,8 @@ classDiagram
   class OpenLanes__Engine__Runner["Runner"]
   class OpenLanes__Engine__SetAside["SetAside"]
   class OpenLanes__Engine__SetAside__Shelves["SetAside::Shelves"]
+  class OpenLanes__Engine__SetAside__Tables["SetAside::Tables"]
+  <<module>> OpenLanes__Engine__SetAside__Tables
   class OpenLanes__Engine__SetAside__Watch["SetAside::Watch"]
   class OpenLanes__Engine__StartWorkflow["StartWorkflow"]
   class OpenLanes__Engine__StateFile["StateFile"]
@@ -347,6 +349,7 @@ classDiagram
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__Arbitration : uses
   OpenLanes__Engine__Arbitration__Overtime ..> OpenLanes__UI : uses
   OpenLanes__Engine__Breaker ..> OpenLanes__Container : uses
+  OpenLanes__Engine__Breaker ..> OpenLanes__Error : uses
   OpenLanes__Engine__Breaker ..> OpenLanes__UI : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Config : uses
   OpenLanes__Engine__Budget ..> OpenLanes__Events : uses
@@ -871,10 +874,12 @@ classDiagram
   OpenLanes__Engine__SetAside ..> OpenLanes__Container : uses
   OpenLanes__Engine__SetAside ..> OpenLanes__Engine__Dispatcher__Desk__FailedStarts : uses
   OpenLanes__Engine__SetAside ..> OpenLanes__Engine__SetAside__Shelves : uses
-  OpenLanes__Engine__SetAside ..> OpenLanes__Engine__SetAside__Watch : uses
+  OpenLanes__Engine__SetAside ..|> OpenLanes__Engine__SetAside__Tables : includes
   OpenLanes__Engine__SetAside ..> OpenLanes__Plans__Feature : uses
-  OpenLanes__Engine__SetAside ..> OpenLanes__Plans__PlanState : uses
-  OpenLanes__Engine__SetAside ..> OpenLanes__UI : uses
+  OpenLanes__Engine__SetAside__Tables ..> OpenLanes__Engine__SetAside : uses
+  OpenLanes__Engine__SetAside__Tables ..> OpenLanes__Engine__SetAside__Watch : uses
+  OpenLanes__Engine__SetAside__Tables ..> OpenLanes__Plans__PlanState : uses
+  OpenLanes__Engine__SetAside__Tables ..> OpenLanes__UI : uses
   OpenLanes__Engine__SetAside__Watch ..> OpenLanes__Engine__SetAside : uses
   OpenLanes__Engine__SetAside__Watch ..> OpenLanes__Plans__PlanState : uses
   OpenLanes__Engine__SetAside__Watch ..> OpenLanes__Plans__PlanState__Unreadable : uses

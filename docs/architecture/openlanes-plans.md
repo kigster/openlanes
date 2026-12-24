@@ -175,6 +175,7 @@ classDiagram
   OpenLanes__Plans__PlanState ..> OpenLanes__Plans__PlanState__Stages : uses
   OpenLanes__Plans__PlanState__Answers --|> OpenLanes__Plans__PlanState__JournalSection : inherits
   OpenLanes__Plans__PlanState__Conversions --|> OpenLanes__Plans__PlanState__Section : inherits
+  OpenLanes__Plans__PlanState__Document ..> OpenLanes__Error : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__Feature : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__Husk : uses
   OpenLanes__Plans__PlanState__Document ..> OpenLanes__Plans__PlanState__Unreadable : uses
@@ -219,6 +220,7 @@ classDiagram
   OpenLanes__Plans__ReviewLabel ..> OpenLanes__Agents__Names : uses
   OpenLanes__Plans__ReviewLabel ..> OpenLanes__Error : uses
   OpenLanes__Plans__Spec ..> OpenLanes__Adapters : uses
+  OpenLanes__Plans__Spec ..> OpenLanes__Error : uses
   OpenLanes__Plans__Spec ..> OpenLanes__Frontmatter : uses
   OpenLanes__Plans__Spec ..> OpenLanes__Plans__Ordinal : uses
   OpenLanes__Plans__Spec ..> OpenLanes__Plans__UnitSizes : uses

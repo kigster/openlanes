@@ -56,7 +56,7 @@ module OpenLanes
         if error.is_a?(SystemCallError)
           [error.class, error.errno]
         else
-          [error.class, error.message.to_s.gsub(%r{\d{3}\.\d{2}|/\S+}, "*").lines.first.to_s.strip]
+          [error.class, OpenLanes::Error.brief(error).gsub(%r{\d{3}\.\d{2}|/\S+}, "*")]
         end
       end
 
@@ -118,7 +118,7 @@ module OpenLanes
         end
       end
 
-      def brief(error) = error.message.to_s.lines.first.to_s.strip
+      def brief(error) = OpenLanes::Error.brief(error)
     end
   end
 end

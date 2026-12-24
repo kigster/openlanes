@@ -46,4 +46,14 @@ RSpec.describe OpenLanes::Engine::Breaker do
     expect(described_class.key(OpenLanes::Error.new("could not create a worktree for kig/001.00 at /tmp/a")))
       .to eq(described_class.key(OpenLanes::Error.new("could not create a worktree for kig/002.00 at /tmp/b")))
   end
+
+  it "keys and briefs an error whose message is not valid UTF-8 without raising" do
+    error = OpenLanes::Error.new("could not create a worktree \xFF at /tmp/a".b)
+
+    aggregate_failures do
+      expect { described_class.key(error) }.not_to raise_error
+      expect { breaker.trip(error, %w[001.00]) }.not_to raise_error
+      expect(breaker).to be_open
+    end
+  end
 end

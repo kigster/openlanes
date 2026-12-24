@@ -43,6 +43,8 @@ module OpenLanes
         def to_s = "#{ordinal} (#{reason}; #{remedy})"
       end
 
+      include Tables
+
       # @param clock [#now]
       def initialize(clock: Container["clock"])
         @clock = clock
@@ -54,34 +56,31 @@ module OpenLanes
         @shelves = Shelves.new
       end
 
-      # Drop entries whose folders are no longer in the tree (deleted or
-      # archived), and remember this tick's answers so {Runner#in_scope?}
-      # does not `stat` the same file a dozen times. A stale pre-rename path
-      # is not a reason to drop: {#keep} keys by ordinal, and a missing
-      # folder at that stale path is still the rename race {#look} already
-      # refuses to treat as repaired.
+      # Drop entries whose folders are gone, and start this tick's `holds?`
+      # memo. A stale pre-rename path is not gone: {#keep} keys by ordinal.
       #
       # @param subjects [Array<OpenLanes::Plans::Subject>] the tree's plans
       #   right now, including those this register holds
       # @return [void]
       def begin_tick(subjects)
-        @memo = {}
-        keep(subjects.map { it.feature.ordinal.to_s })
+        live = subjects.map { it.feature.ordinal.to_s }
+        @mutex.synchronize do
+          @memo = {}
+          keep(live)
+        end
       end
 
-      # Whether the plan is stepped around right now. Looks at the plan's
-      # `state.json` first, which costs one `stat` unless the file changed
-      # since the last look, and says so once when the answer changes.
+      # Whether the plan is stepped around right now. `@memo` lives under
+      # `@mutex` with the rest of this register (`docs/thread-safety.md`).
       #
       # @param subject [OpenLanes::Plans::Subject] as the tree has it now: a
       #   copy from before a rename names a folder that is gone
       # @return [Boolean]
       def holds?(subject)
+        news = nil
         ordinal = subject.feature.ordinal.to_s
-        return @memo[ordinal] if @memo&.key?(ordinal)
-
-        held = check(ordinal, subject.feature.path.to_s)
-        @memo[ordinal] = held if @memo
+        held = @mutex.synchronize { cached(ordinal) { news = look(ordinal, subject.feature.path.to_s); judged(ordinal) } }
+        say(ordinal, news)
         held
       end
 
@@ -107,7 +106,10 @@ module OpenLanes
         @mutex.synchronize do
           tries = [@tries[ordinal] += 1, Dispatcher::Desk::FailedStarts::CAP].min
           wait = Dispatcher::Desk::FailedStarts::BACKOFF * (2**(tries - 1))
-          @held[ordinal] = Entry.new(ordinal:, reason:, remedy: "tried again in #{wait}s", retry_at: @clock.now + wait)
+          entry = Entry.new(ordinal:, reason:, remedy: "tried again in #{wait}s", retry_at: @clock.now + wait)
+          @held[ordinal] = entry
+          @memo&.delete(ordinal)
+          entry
         end
       end
 
@@ -117,8 +119,10 @@ module OpenLanes
       # @return [void]
       def forget(ordinal)
         @mutex.synchronize do
-          @tries.delete(ordinal.to_s)
-          @held.delete(ordinal.to_s)
+          key = ordinal.to_s
+          @tries.delete(key)
+          @held.delete(key)
+          @memo&.delete(key)
         end
       end
 
@@ -150,49 +154,6 @@ module OpenLanes
       # @return [Array<Hash>] shelves for a plan that is readable again
       def take_shelves(ordinal)
         @mutex.synchronize { @shelves.take(ordinal) }
-      end
-
-      private
-
-      # @param live [Array<String>] ordinals still in the tree
-      def keep(live)
-        present = live.to_h { [it, true] }
-        @mutex.synchronize do
-          gone = (@unreadable.keys + @held.keys + @tries.keys + @shelves.ordinals).uniq.reject { present.key?(it) }
-          gone.each do |ordinal|
-            @unreadable.delete(ordinal)
-            @held.delete(ordinal)
-            @tries.delete(ordinal)
-          end
-          @shelves.prune(present)
-        end
-      end
-
-      def check(ordinal, dir)
-        news = nil
-        held = @mutex.synchronize do
-          news = look(ordinal, dir)
-          @held.delete(ordinal) if @held[ordinal] && @clock.now >= @held[ordinal].retry_at
-          !@unreadable.dig(ordinal, :entry).nil? || @held.key?(ordinal)
-        end
-        say(ordinal, news)
-        held
-      end
-
-      # The file is parsed only when it changed since the last look, and a
-      # folder that is gone (a copy of the plan from before a rename) is not
-      # looked at: read as "no file, so nothing wrong", it would put a plan
-      # whose real folder is unreadable back in play for a tick.
-      #
-      # @return [Entry, Symbol, nil] what changed: the new entry, `:repaired`, or nothing
-      def look(ordinal, dir) = Watch.look(@unreadable, ordinal, dir)
-
-      # Outside the lock, since a log tap may itself ask what is in scope.
-      def say(ordinal, news)
-        case news
-        when Entry then UI.log("set aside after an error: #{news.reason}; #{news.remedy}", level: :error, plan: ordinal)
-        when :repaired then UI.log("back in play: its #{Plans::PlanState::FILENAME} reads again", plan: ordinal)
-        end
       end
     end
   end

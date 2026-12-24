@@ -208,7 +208,17 @@ module OpenLanes
   # source of truth about who does what.
   RETROACTIVE_WRITER = Agents::Names::SPEC_WRITER
 
-  class Error < StandardError; end
+  class Error < StandardError
+    # First line of an exception, as UTF-8. Invalid bytes used to raise
+    # `ArgumentError` from `lines` / `strip` and escape a rescue that meant
+    # to contain the original error (issue 305, the review of PR 316).
+    #
+    # @param error [#message]
+    # @return [String]
+    def self.brief(error)
+      error.message.to_s.encode(Encoding::UTF_8, invalid: :replace, undef: :replace).lines.first.to_s.strip
+    end
+  end
 end
 
 # The gem's one autoloader. {OpenLanes::Container} asks it which constant a

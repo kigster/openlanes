@@ -98,6 +98,26 @@ RSpec.describe OpenLanes::Engine::SetAside, :tree do
     expect(set_aside.unreadable?(Dir.tmpdir)).to be(false)
   end
 
+  describe "a state.json whose mode changes after a readable look" do
+    before { File.write(state_file, "{}\n") }
+    after { File.chmod(0o644, state_file) if File.file?(state_file) }
+
+    it "sets the plan aside when chmod 000 follows a cached readable verdict" do
+      expect(set_aside.holds?(plan)).to be(false)
+      File.chmod(0o000, state_file)
+
+      expect(set_aside.holds?(plan)).to be(true)
+    end
+
+    it "takes the plan back when chmod restores a file it had set aside for mode 000" do
+      File.chmod(0o000, state_file)
+      set_aside.holds?(plan)
+      File.chmod(0o644, state_file)
+
+      expect(set_aside.holds?(plan)).to be(false)
+    end
+  end
+
   describe "a plan held after something else raised" do
     it "is held until its wait is over" do
       entry = set_aside.hold(plan, "start failed: no worktree")
@@ -124,6 +144,23 @@ RSpec.describe OpenLanes::Engine::SetAside, :tree do
         expect(set_aside.holds?(plan)).to be(false)
         expect(set_aside.hold(plan, "again").retry_at - clock.now).to eq(30)
       end
+    end
+
+    it "drops a cached in-scope answer when the plan is held later in the same tick" do
+      set_aside.begin_tick([plan, other])
+      expect(set_aside.holds?(plan)).to be(false)
+      set_aside.hold(plan, "start failed")
+
+      expect(set_aside.holds?(plan)).to be(true)
+    end
+
+    it "drops a cached held answer when the plan is forgotten later in the same tick" do
+      set_aside.begin_tick([plan, other])
+      set_aside.hold(plan, "start failed")
+      expect(set_aside.holds?(plan)).to be(true)
+      set_aside.forget("001.00")
+
+      expect(set_aside.holds?(plan)).to be(false)
     end
 
     it "drops out of the list when its wait is over" do
